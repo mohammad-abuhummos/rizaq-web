@@ -17,19 +17,19 @@ export async function login(dto: LoginDto) {
     // Handle nested API response shape per logs: { data: { data: { accessToken, refreshToken, ... }, message, success } }
     const innerData = (res as any)?.data?.data || (res as any)?.data || (res as any);
     const token = innerData?.accessToken || innerData?.token;
-    if (token) await saveAuthToken(token);
+    if (token) saveAuthToken(token);
     const user = innerData?.user || {
         fullName: innerData?.fullName,
         userId: innerData?.userId,
         expiresAt: innerData?.expiresAt,
     };
-    if (user) await saveAuthUser(user);
+    if (user) saveAuthUser(user);
     // Fetch and persist current user's role name after successful authentication
     try {
         const userIdForRole = user?.userId ?? user?.id;
         const userType = await getCurrentUserType(userIdForRole);
         if (userType?.roleName) {
-            await saveUserRoleName(userType.roleName);
+            saveUserRoleName(userType.roleName);
         }
     } catch {
         // Non-fatal: ignore if UserType fetch fails
@@ -38,7 +38,7 @@ export async function login(dto: LoginDto) {
 }
 
 export async function me(token?: string) {
-    const t = token || (await getAuthToken());
+    const t = token || getAuthToken();
     if (t) {
         return http.get<any>(`/api/auth/me?token=${encodeURIComponent(t)}`);
     }

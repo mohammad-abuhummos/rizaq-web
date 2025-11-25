@@ -106,6 +106,41 @@ textarea {
   background-color: #ffffff !important;
 }
 
+/* Ensure select dropdown text is always visible (black text) */
+select {
+  color: #111827 !important;
+  background-color: #ffffff !important;
+  -webkit-text-fill-color: #111827 !important;
+}
+
+select option {
+  color: #111827 !important;
+  background-color: #ffffff !important;
+  -webkit-text-fill-color: #111827 !important;
+}
+
+/* For disabled selects, use gray text */
+select:disabled {
+  color: #9ca3af !important;
+  background-color: #f9fafb !important;
+  -webkit-text-fill-color: #9ca3af !important;
+}
+
+/* Additional specificity for select elements with Tailwind classes */
+select[class*="rounded"],
+select[class*="border"],
+select[class*="p-"] {
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827 !important;
+}
+
+/* Ensure placeholder/default option is visible too */
+select option:first-child,
+select option[value=""] {
+  color: #6b7280 !important;
+  -webkit-text-fill-color: #6b7280 !important;
+}
+
 /* Ensure autofill text is black */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,

@@ -36,11 +36,10 @@ export default function AuctionJoin() {
 
     // Initialize User
     useEffect(() => {
-        getAuthUser().then((auth: any) => {
-            if (auth?.userId || auth?.id) {
-                setUserId(Number(auth.userId || auth.id));
-            }
-        });
+        const auth = getAuthUser<any>();
+        if (auth?.userId || auth?.id) {
+            setUserId(Number(auth.userId || auth.id));
+        }
     }, []);
 
     // Fetch Data

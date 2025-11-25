@@ -1,5 +1,6 @@
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Autoplay, Pagination } from 'swiper/modules';
+import { useUnavailable } from '../UnavailableFeature';
 
 export interface Banner {
   id: string;
@@ -7,6 +8,7 @@ export interface Banner {
   title: string;
   subtitle: string;
   buttonLabel?: string;
+  href?: string;
 }
 
 export interface BannerCarouselProps {
@@ -15,6 +17,21 @@ export interface BannerCarouselProps {
 }
 
 export function BannerCarousel({ data, onBannerPress }: BannerCarouselProps) {
+  const { showUnavailable } = useUnavailable();
+
+  const handleBannerClick = (banner: Banner) => {
+    if (onBannerPress) {
+      onBannerPress(banner.id);
+    }
+    // If no href is defined, show the unavailable modal
+    if (!banner.href) {
+      showUnavailable(
+        'هذا العرض غير متاح حالياً، تابعنا لمعرفة آخر العروض والتحديثات',
+        'عرض قادم'
+      );
+    }
+  };
+
   return (
     <div className="my-3">
       <Swiper
@@ -58,7 +75,7 @@ export function BannerCarousel({ data, onBannerPress }: BannerCarouselProps) {
 
                 {/* Action Button - Left */}
                 <button
-                  onClick={() => onBannerPress?.(banner.id)}
+                  onClick={() => handleBannerClick(banner)}
                   className="bg-gradient-to-r from-emerald-700 to-green-700 px-5 py-2.5 rounded-lg text-white text-sm font-bold hover:from-emerald-800 hover:to-green-800 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
                 >
                   {banner.buttonLabel || 'اعرف المزيد'}

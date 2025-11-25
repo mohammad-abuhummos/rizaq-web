@@ -25,9 +25,8 @@ export default function TenderDetail() {
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
-        getAuthUser().then((u: any) => {
-            if (u?.userId || u?.id) setUserId(Number(u.userId || u.id));
-        });
+        const u = getAuthUser<any>();
+        if (u?.userId || u?.id) setUserId(Number(u.userId || u.id));
     }, []);
 
     const fetchData = async () => {

@@ -106,6 +106,7 @@ export function FarmerForm({ registrationId }: FarmerFormProps) {
           type="date"
           value={birthDate}
           onChange={(e) => setBirthDate(e.target.value)}
+          onClick={(e) => e.currentTarget.showPicker()}
           max={new Date().toISOString().split('T')[0]}
           className="w-full px-4 py-3 text-right border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
           style={{ fontFamily: 'Cairo, sans-serif', color: '#111827' }}
@@ -218,8 +219,8 @@ export function FarmerForm({ registrationId }: FarmerFormProps) {
         />
       </div>
 
-      <div className="flex flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-lg bg-white">
-        <label className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+      <div className="flex flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-xl bg-white">
+        <label className="text-base font-medium text-gray-800" style={{ fontFamily: 'Cairo, sans-serif' }}>
           هل يتوفر تخزين بارد؟
         </label>
         <button
@@ -261,10 +262,10 @@ export function FarmerForm({ registrationId }: FarmerFormProps) {
         <button
           type="button"
           onClick={() => setShowPackagingModal(true)}
-          className="w-full px-4 py-3 text-right border border-gray-300 rounded-lg bg-white text-gray-900 flex flex-row-reverse items-center justify-between hover:border-green-500 transition-colors"
+          className="w-full px-4 py-4 text-right border border-gray-300 rounded-xl bg-white text-gray-900 flex flex-row-reverse items-center justify-between hover:border-green-500 transition-colors min-h-[56px]"
           style={{ fontFamily: 'Cairo, sans-serif' }}
         >
-          <span>{selectedPackaging.length > 0 ? selectedPackaging.join(', ') : 'اختر طرق التعبئة'}</span>
+          <span className="text-base text-gray-800">{selectedPackaging.length > 0 ? selectedPackaging.join(', ') : 'اختر طرق التعبئة'}</span>
           <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>
@@ -293,9 +294,9 @@ export function FarmerForm({ registrationId }: FarmerFormProps) {
                   key={option}
                   type="button"
                   onClick={() => togglePackaging(option)}
-                  className="w-full flex flex-row-reverse items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors"
+                  className="w-full flex flex-row-reverse items-center justify-between py-5 px-2 border-b border-gray-100 hover:bg-gray-50 transition-colors"
                 >
-                  <span className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                  <span className="text-base text-gray-800 font-medium" style={{ fontFamily: 'Cairo, sans-serif' }}>
                     {option}
                   </span>
                   {selectedPackaging.includes(option) && (

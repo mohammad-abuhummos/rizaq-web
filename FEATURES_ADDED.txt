@@ -1,0 +1,36 @@
+FEATURES ADDED TO RIZAQ-WEB
+============================
+
+1. Edit Farm Page - Update existing farm details at /farms/:id/edit
+2. Create Crop Page - Add new crops to your farms at /crops/new
+3. Create Transport Provider Page - Register as transport provider at /transport/new
+4. Transport Provider Details Page - View provider info at /transport/:id
+5. Transport Prices Calculator - Calculate shipping costs at /transport/prices
+6. Framer Motion Animations - Added smooth page transitions and hover effects
+7. AnimatedContainer Component - Reusable animation components at app/components/motion/
+
+ANIMATIONS ADDED:
+- Fade-in page transitions
+- Staggered card animations  
+- Button hover/press effects
+- Form entrance animations
+- Updated Account page with animations
+- Updated Transport list with animations
+
+NEW FILES CREATED:
+- app/routes/farms.$id.edit.tsx
+- app/routes/crops.new.tsx
+- app/routes/transport.new.tsx
+- app/routes/transport.$id.tsx
+- app/routes/transport.prices.tsx
+- app/components/motion/AnimatedContainer.tsx
+
+ROUTES ADDED:
+- /farms/:id/edit
+- /crops/new
+- /transport/new
+- /transport/prices
+- /transport/:id
+
+NEW PACKAGE:
+- framer-motion (for animations)

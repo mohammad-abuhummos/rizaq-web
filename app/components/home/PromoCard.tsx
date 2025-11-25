@@ -13,7 +13,7 @@ export function PromoCard() {
         {/* Left side - Button */}
         <div className="flex-shrink-0">
           <Link
-            to="/direct/new"
+            to="/direct-selling/new"
             className="bg-gradient-to-r from-green-600 to-emerald-600 px-6 py-3 rounded-lg inline-block hover:from-green-700 hover:to-emerald-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
           >
             <span className="text-sm text-white font-bold">اعرض منتجات ايضا</span>

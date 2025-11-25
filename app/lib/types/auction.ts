@@ -98,6 +98,7 @@ export interface UpdateAuctionDto {
     // Optionally support server-side extended fields if accepted
     auctionTitle?: string | null;
     auctionDescription?: string | null;
+    maxPrice?: number | null;
 }
 
 

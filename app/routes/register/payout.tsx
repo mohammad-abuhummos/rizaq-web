@@ -166,10 +166,10 @@ export default function RegisterPayout() {
                 <button
                   type="button"
                   onClick={() => setShowTypePicker(true)}
-                  className="w-full px-4 py-3 text-right border border-gray-300 rounded-lg bg-white text-gray-900 flex flex-row-reverse items-center justify-between hover:border-green-500 transition-colors"
+                  className="w-full px-4 py-4 text-right border border-gray-300 rounded-xl bg-white flex flex-row-reverse items-center justify-between hover:border-green-500 transition-colors min-h-[56px]"
                   style={{ fontFamily: 'Cairo, sans-serif' }}
                 >
-                  <span>{selectedType.label}</span>
+                  <span className="text-base text-gray-800 font-medium">{selectedType.label}</span>
                   <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                   </svg>
@@ -177,22 +177,22 @@ export default function RegisterPayout() {
               </div>
 
               {showTypePicker && (
-                <div className="fixed inset-0 z-50 flex items-end bg-black/50" onClick={() => setShowTypePicker(false)}>
-                  <div className="w-full bg-white rounded-t-3xl max-h-[80vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex flex-row-reverse items-center justify-between p-6 border-b border-gray-200">
-                      <h3 className="text-xl font-bold" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowTypePicker(false)}>
+                  <div className="w-full max-w-md bg-white rounded-2xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-row-reverse items-center justify-between p-4 border-b border-gray-200 bg-gray-50">
+                      <h3 className="text-lg font-bold text-gray-900" style={{ fontFamily: 'Cairo, sans-serif' }}>
                         اختر نوع الحساب
                       </h3>
                       <button
                         onClick={() => setShowTypePicker(false)}
-                        className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                        className="p-2 hover:bg-gray-200 rounded-lg transition-colors"
                       >
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                         </svg>
                       </button>
                     </div>
-                    <div className="p-6">
+                    <div className="p-2">
                       {PAYOUT_TYPES.map((type) => (
                         <button
                           key={type.id}
@@ -201,9 +201,13 @@ export default function RegisterPayout() {
                             setSelectedType(type);
                             setShowTypePicker(false);
                           }}
-                          className="w-full flex flex-row-reverse items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors"
+                          className={`w-full flex flex-row-reverse items-center justify-between py-4 px-4 rounded-lg mb-1 transition-colors ${
+                            selectedType.id === type.id 
+                              ? 'bg-green-50 border border-green-200' 
+                              : 'hover:bg-gray-50'
+                          }`}
                         >
-                          <span className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                          <span className="text-base text-gray-900 font-medium" style={{ fontFamily: 'Cairo, sans-serif' }}>
                             {type.label}
                           </span>
                           {selectedType.id === type.id && (
@@ -265,8 +269,8 @@ export default function RegisterPayout() {
                 />
               </div>
 
-              <div className="flex flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-lg bg-white">
-                <label className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+              <div className="flex flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-xl bg-white">
+                <label className="text-base font-medium text-gray-800" style={{ fontFamily: 'Cairo, sans-serif' }}>
                   حساب افتراضي
                 </label>
                 <button

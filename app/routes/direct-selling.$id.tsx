@@ -27,9 +27,8 @@ export default function DirectSellingDetail() {
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
-        getAuthUser().then((u: any) => {
-            if (u?.userId || u?.id) setBuyerId(Number(u.userId || u.id));
-        });
+        const u = getAuthUser<any>();
+        if (u?.userId || u?.id) setBuyerId(Number(u.userId || u.id));
     }, []);
 
     useEffect(() => {

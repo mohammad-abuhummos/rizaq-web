@@ -20,23 +20,23 @@ import { http } from '../utils/http';
 ====================================================== */
 
 export async function createTransportProvider(dto: CreateTransportProviderDto) {
-  return http.post<TransportProvider>('/transport', dto);
+  return http.post<TransportProvider>('/api/transport', dto);
 }
 
 export async function getTransportProviders() {
-  return http.get<TransportProvider[]>('/transport');
+  return http.get<TransportProvider[]>('/api/transport');
 }
 
 export async function getTransportProviderById(id: number) {
-  return http.get<TransportProvider>(`/transport/${id}`);
+  return http.get<TransportProvider>(`/api/transport/${id}`);
 }
 
 export async function verifyTransportProvider(id: number) {
-  return http.put(`/transport/${id}/verify`);
+  return http.put(`/api/transport/${id}/verify`);
 }
 
 export async function getTransportProvidersByArea(area: string) {
-  return http.get<TransportProvider[]>(`/transport/area/${area}`);
+  return http.get<TransportProvider[]>(`/api/transport/area/${area}`);
 }
 
 /* ======================================================
@@ -44,11 +44,11 @@ export async function getTransportProvidersByArea(area: string) {
 ====================================================== */
 
 export async function addVehicleToProvider(id: number, dto: CreateVehicleDto) {
-  return http.post<Vehicle>(`/transport/${id}/vehicles`, dto);
+  return http.post<Vehicle>(`/api/transport/${id}/vehicles`, dto);
 }
 
 export async function getProviderVehicles(id: number) {
-  return http.get<Vehicle[]>(`/transport/${id}/vehicles`);
+  return http.get<Vehicle[]>(`/api/transport/${id}/vehicles`);
 }
 
 /* ======================================================
@@ -56,19 +56,19 @@ export async function getProviderVehicles(id: number) {
 ====================================================== */
 
 export async function createTransportRequest(dto: CreateTransportRequestDto) {
-  return http.post<TransportRequest>('/transport/requests', dto);
+  return http.post<TransportRequest>('/api/transport/requests', dto);
 }
 
 export async function getTransportRequests() {
-  return http.get<TransportRequest[]>('/transport/requests');
+  return http.get<TransportRequest[]>('/api/transport/requests');
 }
 
 export async function getTransportRequestById(requestId: number) {
-  return http.get<TransportRequest>(`/transport/requests/${requestId}`);
+  return http.get<TransportRequest>(`/api/transport/requests/${requestId}`);
 }
 
 export async function notifyTransportRequest(requestId: number) {
-  return http.post(`/transport/requests/${requestId}/notify`);
+  return http.post(`/api/transport/requests/${requestId}/notify`);
 }
 
 /* ======================================================
@@ -76,15 +76,15 @@ export async function notifyTransportRequest(requestId: number) {
 ====================================================== */
 
 export async function getOffersForRequest(requestId: number) {
-  return http.get<TransportOffer[]>(`/transport/requests/${requestId}/offers`);
+  return http.get<TransportOffer[]>(`/api/transport/requests/${requestId}/offers`);
 }
 
 export async function createTransportOffer(dto: CreateTransportOfferDto) {
-  return http.post<TransportOffer>('/transport/offers', dto);
+  return http.post<TransportOffer>('/api/transport/offers', dto);
 }
 
 export async function acceptTransportOffer(offerId: number) {
-  return http.post(`/transport/offers/${offerId}/accept`);
+  return http.post(`/api/transport/offers/${offerId}/accept`);
 }
 
 /* ======================================================
@@ -92,18 +92,18 @@ export async function acceptTransportOffer(offerId: number) {
 ====================================================== */
 
 export async function getOfficialTransportPrice(dto: TransportPriceRequest) {
-  return http.post('/transport-prices/official', dto);
+  return http.post('/api/transport-prices/official', dto);
 }
 
 export async function getCheapestTransportPrice(dto: TransportPriceRequest) {
-  return http.post('/transport-prices/cheapest', dto);
+  return http.post('/api/transport-prices/cheapest', dto);
 }
 
 export async function negotiateTransportPrice(dto: NegotiationRequest) {
-  return http.post('/transport-prices/negotiation', dto);
+  return http.post('/api/transport-prices/negotiation', dto);
 }
 
 export async function getTransportRegions() {
-  return http.get<string[]>('/transport-prices/regions');
+  return http.get<string[]>('/api/transport-prices/regions');
 }
 

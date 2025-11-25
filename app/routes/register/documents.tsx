@@ -203,10 +203,10 @@ export default function RegisterDocuments() {
                 <button
                   type="button"
                   onClick={() => setShowDocTypePicker(true)}
-                  className="w-full px-4 py-3 text-right border border-gray-300 rounded-lg bg-white text-gray-900 flex flex-row-reverse items-center justify-between hover:border-green-500 transition-colors"
+                  className="w-full px-4 py-4 text-right border border-gray-300 rounded-xl bg-white flex flex-row-reverse items-center justify-between hover:border-green-500 transition-colors min-h-[56px]"
                   style={{ fontFamily: 'Cairo, sans-serif' }}
                 >
-                  <span className={selectedDocType ? 'text-gray-900' : 'text-gray-400'}>
+                  <span className={`text-base font-medium ${selectedDocType ? 'text-gray-800' : 'text-gray-500'}`}>
                     {selectedDocType ? selectedDocType.labelAr : "نوع المستند المرفق"}
                   </span>
                   <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -240,7 +240,7 @@ export default function RegisterDocuments() {
                             setSelectedDocType(doc);
                             setShowDocTypePicker(false);
                           }}
-                          className={`w-full flex flex-row-reverse items-center justify-between px-6 py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors ${
+                          className={`w-full flex flex-row-reverse items-center justify-between px-6 py-5 border-b border-gray-100 hover:bg-gray-50 transition-colors ${
                             selectedDocType?.id === doc.id ? 'bg-green-50' : ''
                           }`}
                         >
@@ -254,7 +254,7 @@ export default function RegisterDocuments() {
                                 </svg>
                               )}
                             </div>
-                            <span className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                            <span className="text-base text-gray-800 font-medium" style={{ fontFamily: 'Cairo, sans-serif' }}>
                               {doc.labelAr}
                             </span>
                           </div>
@@ -310,6 +310,7 @@ export default function RegisterDocuments() {
                       type="date"
                       value={expiryDate}
                       onChange={(e) => setExpiryDate(e.target.value)}
+                      onClick={(e) => e.currentTarget.showPicker()}
                       className="w-full px-4 py-3 text-right border border-gray-300 rounded-lg bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       style={{ fontFamily: 'Cairo, sans-serif', color: '#111827' }}
                       dir="rtl"

@@ -59,12 +59,10 @@ export class HttpClient {
         }
 
         // Inject Authorization header if token available and not already provided
-        try {
-            const token = await getAuthToken();
-            if (token && !(requestInit.headers as Record<string, string>)['Authorization']) {
-                (requestInit.headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-            }
-        } catch { }
+        const token = getAuthToken();
+        if (token && !(requestInit.headers as Record<string, string>)['Authorization']) {
+            (requestInit.headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+        }
 
         let res: Response;
         try {

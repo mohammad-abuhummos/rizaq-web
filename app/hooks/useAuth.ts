@@ -12,36 +12,39 @@ interface AuthUser {
   [key: string]: any;
 }
 
+// Synchronous initial auth check for fast page loads
+function getInitialAuthState() {
+  const token = getAuthToken();
+  const authUser = getAuthUser<AuthUser>();
+  return {
+    isAuthenticated: !!(token && authUser),
+    user: authUser,
+  };
+}
+
 export function useAuth() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Initialize with synchronous check - no loading state needed for initial render
+  const initialState = getInitialAuthState();
+  const [isAuthenticated, setIsAuthenticated] = useState(initialState.isAuthenticated);
+  const [user, setUser] = useState<AuthUser | null>(initialState.user);
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
-  const checkAuth = useCallback(async () => {
-    try {
-      const token = await getAuthToken();
-      const authUser = await getAuthUser<AuthUser>();
-      
-      if (token && authUser) {
-        setIsAuthenticated(true);
-        setUser(authUser);
-      } else {
-        setIsAuthenticated(false);
-        setUser(null);
-      }
-    } catch (error) {
-      console.error('Error checking auth:', error);
+  const checkAuth = useCallback(() => {
+    const token = getAuthToken();
+    const authUser = getAuthUser<AuthUser>();
+    
+    if (token && authUser) {
+      setIsAuthenticated(true);
+      setUser(authUser);
+    } else {
       setIsAuthenticated(false);
       setUser(null);
-    } finally {
-      setIsLoading(false);
     }
+    setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    checkAuth();
-
     // Listen for storage changes (e.g., login/logout from another tab)
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === 'auth_token' || e.key === 'auth_user') {
@@ -64,10 +67,11 @@ export function useAuth() {
   }, [checkAuth]);
 
   const login = useCallback(async (emailOrPhone: string, password: string) => {
+    setIsLoading(true);
     try {
       const response = await loginService({ emailOrPhone, password });
-      // Refresh auth state after login
-      await checkAuth();
+      // Refresh auth state after login (synchronous)
+      checkAuth();
       // Dispatch event to notify other components
       window.dispatchEvent(new Event('auth-change'));
       
@@ -75,12 +79,13 @@ export function useAuth() {
     } catch (error) {
       setIsAuthenticated(false);
       setUser(null);
+      setIsLoading(false);
       throw error;
     }
   }, [checkAuth]);
 
-  const logout = useCallback(async () => {
-    await clearAuth();
+  const logout = useCallback(() => {
+    clearAuth();
     setIsAuthenticated(false);
     setUser(null);
     // Dispatch event to notify other components

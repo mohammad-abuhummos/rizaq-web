@@ -293,7 +293,7 @@ export default function RegisterStep1() {
                     onClick={() => setShowCountryPicker(true)}
                     className="border-l border-gray-300 px-4 py-3 flex items-center gap-2 hover:bg-gray-50 transition-colors"
                   >
-                    <span className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                    <span className="text-base text-gray-800 font-medium" style={{ fontFamily: 'Cairo, sans-serif' }}>
                       {selectedCountry.code}
                     </span>
                     <span className="text-2xl">{selectedCountry.flag}</span>
@@ -334,18 +334,18 @@ export default function RegisterStep1() {
                             setSelectedCountry(country);
                             setShowCountryPicker(false);
                           }}
-                          className={`w-full flex flex-row-reverse items-center justify-between px-6 py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors ${
+                          className={`w-full flex flex-row-reverse items-center justify-between px-6 py-5 border-b border-gray-100 hover:bg-gray-50 transition-colors ${
                             selectedCountry.code === country.code ? 'bg-green-50' : ''
                           }`}
                         >
                           <div className="flex flex-row-reverse items-center gap-3">
                             <span className="text-2xl">{country.flag}</span>
-                            <span className="text-base" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                            <span className="text-base text-gray-800 font-medium" style={{ fontFamily: 'Cairo, sans-serif' }}>
                               {country.name}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="text-base text-gray-600" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                            <span className="text-base text-gray-700 font-medium" style={{ fontFamily: 'Cairo, sans-serif' }}>
                               {country.code}
                             </span>
                             {selectedCountry.code === country.code && (

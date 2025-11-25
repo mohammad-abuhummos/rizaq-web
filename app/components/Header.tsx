@@ -6,6 +6,7 @@ import { BellIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
 import { Fragment } from 'react';
 import { listUserConversations, type ChatConversationSummary } from '~/lib/services/chat';
 import { getAuthUser } from '~/lib/storage/auth-storage';
+import { motion, AnimatePresence } from "framer-motion";
 
 export function Header() {
   const { isAuthenticated, user, logout } = useAuth();
@@ -14,6 +15,7 @@ export function Header() {
   const menuRef = useRef<HTMLDivElement>(null);
   const [conversations, setConversations] = useState<ChatConversationSummary[]>([]);
   const [loadingChats, setLoadingChats] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<'notifications' | 'messages' | null>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -106,12 +108,12 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full border-b border-gray-200 bg-white/95 backdrop-blur-md shadow-sm">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
+      <header className="sticky top-0 z-50 w-full border-b border-gray-200 bg-white shadow-sm overflow-visible">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 overflow-visible">
+          <div className="flex h-16 items-center justify-between gap-4 overflow-visible">
             {/* Logo */}
             <Link to="/" className="flex items-center space-x-2 group">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-green-600 to-emerald-600 text-white shadow-lg group-hover:shadow-xl transition-all duration-300 transform group-hover:scale-105">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-green-600 to-emerald-600 text-white shadow-lg group-hover:shadow-xl transition-all duration-300 transform group-hover:scale-105">
                 <svg
                   className="h-6 w-6"
                   fill="none"
@@ -132,7 +134,7 @@ export function Header() {
             </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center space-x-6 rtl:space-x-reverse">
+            <nav className="hidden md:flex items-center gap-4 lg:gap-6">
               <Link
                 to="/"
                 className={`text-sm font-semibold transition-colors relative group ${isActive('/') ? 'text-green-600' : 'text-gray-700 hover:text-green-600'
@@ -186,12 +188,16 @@ export function Header() {
             </nav>
 
             {/* Auth Buttons / User Menu */}
-            <div className="flex items-center space-x-3 rtl:space-x-reverse">
+            <div className="flex items-center space-x-3 rtl:space-x-reverse overflow-visible">
               {isAuthenticated ? (
                 <>
                   {/* Notifications Dropdown */}
-                  <Menu as="div" className="relative hidden md:block">
-                    <Menu.Button className="relative p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                  <div 
+                    className="relative hidden md:block"
+                    onMouseEnter={() => setActiveDropdown('notifications')}
+                    onMouseLeave={() => setActiveDropdown(null)}
+                  >
+                    <button className="relative p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
                       <BellIcon className="h-6 w-6" />
                       {/* Notification Badge */}
                       <span className="absolute top-1 right-1 flex h-4 w-4">
@@ -200,25 +206,23 @@ export function Header() {
                           <span className="text-white text-[10px] font-bold" style={{ fontFamily: 'Cairo, sans-serif' }}>3</span>
                         </span>
                       </span>
-                    </Menu.Button>
-                    <Transition
-                      as={Fragment}
-                      enter="transition ease-out duration-100"
-                      enterFrom="transform opacity-0 scale-95"
-                      enterTo="transform opacity-100 scale-100"
-                      leave="transition ease-in duration-75"
-                      leaveFrom="transform opacity-100 scale-100"
-                      leaveTo="transform opacity-0 scale-95"
-                    >
-                      <Menu.Items className="absolute left-0 rtl:right-0 mt-2 w-80 origin-top-right rounded-lg bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
-                        <div className="p-4 border-b border-gray-200">
+                    </button>
+                    <AnimatePresence>
+                      {activeDropdown === 'notifications' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                          transition={{ duration: 0.2 }}
+                          className="absolute left-0 mt-2 w-80 origin-top-left rounded-xl bg-white shadow-xl ring-1 ring-black/5 focus:outline-none z-[100] overflow-hidden"
+                        >
+                        <div className="p-4 border-b border-gray-200 bg-gray-50">
                           <h3 className="text-sm font-bold text-gray-900" style={{ fontFamily: 'Cairo, sans-serif' }}>الإشعارات</h3>
                         </div>
                         <div className="max-h-96 overflow-y-auto">
                           {/* Sample Notifications */}
-                          <Menu.Item>
-                            {({ active }) => (
-                              <div className={`px-4 py-3 ${active ? 'bg-gray-50' : ''} cursor-pointer border-b border-gray-100`}>
+                          <div className="cursor-pointer border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                              <div className="px-4 py-3">
                                 <div className="flex gap-3">
                                   <div className="shrink-0">
                                     <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
@@ -238,11 +242,9 @@ export function Header() {
                                   </div>
                                 </div>
                               </div>
-                            )}
-                          </Menu.Item>
-                          <Menu.Item>
-                            {({ active }) => (
-                              <div className={`px-4 py-3 ${active ? 'bg-gray-50' : ''} cursor-pointer border-b border-gray-100`}>
+                          </div>
+                          <div className="cursor-pointer border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                              <div className="px-4 py-3">
                                 <div className="flex gap-3">
                                   <div className="shrink-0">
                                     <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
@@ -262,11 +264,9 @@ export function Header() {
                                   </div>
                                 </div>
                               </div>
-                            )}
-                          </Menu.Item>
-                          <Menu.Item>
-                            {({ active }) => (
-                              <div className={`px-4 py-3 ${active ? 'bg-gray-50' : ''} cursor-pointer`}>
+                          </div>
+                          <div className="cursor-pointer hover:bg-gray-50 transition-colors">
+                              <div className="px-4 py-3">
                                 <div className="flex gap-3">
                                   <div className="shrink-0">
                                     <div className="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
@@ -286,8 +286,7 @@ export function Header() {
                                   </div>
                                 </div>
                               </div>
-                            )}
-                          </Menu.Item>
+                          </div>
                         </div>
                         <div className="p-3 border-t border-gray-200">
                           <Link
@@ -298,13 +297,21 @@ export function Header() {
                             عرض جميع الإشعارات
                           </Link>
                         </div>
-                      </Menu.Items>
-                    </Transition>
-                  </Menu>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
 
                   {/* Chat Dropdown */}
-                  <Menu as="div" className="relative hidden md:block">
-                    <Menu.Button 
+                  <div 
+                    className="relative hidden md:block"
+                    onMouseEnter={() => {
+                      setActiveDropdown('messages');
+                      fetchConversations();
+                    }}
+                    onMouseLeave={() => setActiveDropdown(null)}
+                  >
+                    <button 
                       className="relative p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors"
                       onClick={fetchConversations}
                     >
@@ -319,18 +326,17 @@ export function Header() {
                           </span>
                         </span>
                       )}
-                    </Menu.Button>
-                    <Transition
-                      as={Fragment}
-                      enter="transition ease-out duration-100"
-                      enterFrom="transform opacity-0 scale-95"
-                      enterTo="transform opacity-100 scale-100"
-                      leave="transition ease-in duration-75"
-                      leaveFrom="transform opacity-100 scale-100"
-                      leaveTo="transform opacity-0 scale-95"
-                    >
-                      <Menu.Items className="absolute left-0 rtl:right-0 mt-2 w-80 origin-top-right rounded-lg bg-white shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-50">
-                        <div className="p-4 border-b border-gray-200">
+                    </button>
+                    <AnimatePresence>
+                      {activeDropdown === 'messages' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                          transition={{ duration: 0.2 }}
+                          className="absolute left-0 mt-2 w-80 origin-top-left rounded-xl bg-white shadow-xl ring-1 ring-black/5 focus:outline-none z-[100] overflow-hidden"
+                        >
+                        <div className="p-4 border-b border-gray-200 bg-gray-50">
                           <h3 className="text-sm font-bold text-gray-900" style={{ fontFamily: 'Cairo, sans-serif' }}>المحادثات</h3>
                         </div>
                         <div className="max-h-96 overflow-y-auto">
@@ -362,40 +368,37 @@ export function Header() {
                               const hasUnread = (conversation.unreadCount || 0) > 0;
 
                               return (
-                                <Menu.Item key={conversation.conversationId}>
-                                  {({ active }) => (
-                                    <Link
-                                      to={`/chat/${conversation.conversationId}`}
-                                      className={`block px-4 py-3 ${active ? 'bg-gray-50' : ''} ${hasUnread ? 'bg-blue-50' : ''} ${index < conversations.length - 1 ? 'border-b border-gray-100' : ''}`}
-                                    >
-                                      <div className="flex gap-3">
-                                        <div className="shrink-0 relative">
-                                          <div className={`w-10 h-10 rounded-full ${colorClass} flex items-center justify-center text-white font-bold text-sm shadow-md`} style={{ fontFamily: 'Cairo, sans-serif' }}>
-                                            {firstLetter}
-                                          </div>
-                                          {hasUnread && (
-                                            <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 flex items-center justify-center">
-                                              <span className="text-white text-[10px] font-bold">{conversation.unreadCount}</span>
-                                            </div>
-                                          )}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                          <div className="flex items-center justify-between">
-                                            <p className="text-sm font-semibold text-gray-900 truncate" style={{ fontFamily: 'Cairo, sans-serif' }}>
-                                              {title}
-                                            </p>
-                                            <span className="text-xs text-gray-400 mr-2" style={{ fontFamily: 'Cairo, sans-serif' }}>
-                                              {formatRelativeTime(timeSource)}
-                                            </span>
-                                          </div>
-                                          <p className="text-xs text-gray-600 mt-1 truncate" style={{ fontFamily: 'Cairo, sans-serif' }}>
-                                            {preview}
-                                          </p>
-                                        </div>
+                                <Link
+                                  key={conversation.conversationId}
+                                  to={`/chat/${conversation.conversationId}`}
+                                  className={`block px-4 py-3 ${hasUnread ? 'bg-blue-50' : 'hover:bg-gray-50'} transition-colors ${index < conversations.length - 1 ? 'border-b border-gray-100' : ''}`}
+                                >
+                                  <div className="flex gap-3">
+                                    <div className="shrink-0 relative">
+                                      <div className={`w-10 h-10 rounded-full ${colorClass} flex items-center justify-center text-white font-bold text-sm shadow-md`} style={{ fontFamily: 'Cairo, sans-serif' }}>
+                                        {firstLetter}
                                       </div>
-                                    </Link>
-                                  )}
-                                </Menu.Item>
+                                      {hasUnread && (
+                                        <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 flex items-center justify-center">
+                                          <span className="text-white text-[10px] font-bold">{conversation.unreadCount}</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between">
+                                        <p className="text-sm font-semibold text-gray-900 truncate" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                                          {title}
+                                        </p>
+                                        <span className="text-xs text-gray-400 mr-2" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                                          {formatRelativeTime(timeSource)}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-gray-600 mt-1 truncate" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                                        {preview}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </Link>
                               );
                             })
                           )}
@@ -409,9 +412,10 @@ export function Header() {
                             عرض جميع المحادثات
                           </Link>
                         </div>
-                      </Menu.Items>
-                    </Transition>
-                  </Menu>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
 
                   {/* User Menu */}
                 </>
@@ -422,7 +426,7 @@ export function Header() {
                     onClick={() => setShowUserMenu(!showUserMenu)}
                     className="flex items-center space-x-2 rtl:space-x-reverse px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
                   >
-                    <div className="w-8 h-8 rounded-full bg-linear-to-br from-green-600 to-emerald-600 flex items-center justify-center text-white font-bold text-sm" style={{ fontFamily: 'Cairo, sans-serif' }}>
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-green-600 to-emerald-600 flex items-center justify-center text-white font-bold text-sm" style={{ fontFamily: 'Cairo, sans-serif' }}>
                       {user?.fullName?.charAt(0) || 'U'}
                     </div>
                     <span className="hidden sm:block text-sm font-semibold text-gray-700" style={{ fontFamily: 'Cairo, sans-serif' }}>
@@ -439,7 +443,7 @@ export function Header() {
                   </button>
 
                   {showUserMenu && (
-                    <div className="absolute left-0 rtl:right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-[100]">
                       <Link
                         to="/account"
                         className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
@@ -469,7 +473,7 @@ export function Header() {
                   </Link>
                   <Link
                     to="/register"
-                    className="inline-flex items-center px-5 py-2.5 text-sm font-bold text-white bg-linear-to-r from-green-600 to-emerald-600 rounded-lg hover:from-green-700 hover:to-emerald-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
+                    className="inline-flex items-center px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-green-600 to-emerald-600 rounded-lg hover:from-green-700 hover:to-emerald-700 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:scale-105"
                     style={{ fontFamily: 'Cairo, sans-serif' }}
                   >
                     إنشاء حساب

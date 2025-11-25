@@ -89,17 +89,17 @@ export default function RegisterRole() {
                   key={role.value}
                   type="button"
                   onClick={() => setSelected(role.value)}
-                  className={`w-full flex flex-row-reverse items-center justify-between px-6 py-5 border-2 rounded-xl transition-all duration-300 ${
+                  className={`w-full flex flex-row-reverse items-center justify-between px-6 py-6 border-2 rounded-xl transition-all duration-300 min-h-[80px] ${
                     selected === role.value
                       ? 'border-green-600 bg-green-50 shadow-lg transform scale-[1.02]'
                       : 'border-gray-300 bg-white hover:border-green-300 hover:bg-gray-50'
                   }`}
                 >
                   <div className="flex flex-row-reverse items-center gap-4">
-                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                    <div className={`w-7 h-7 rounded-full border-2 flex items-center justify-center ${
                       selected === role.value
                         ? 'border-green-600 bg-green-600'
-                        : 'border-gray-300'
+                        : 'border-gray-400'
                     }`}>
                       {selected === role.value && (
                         <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -107,9 +107,9 @@ export default function RegisterRole() {
                         </svg>
                       )}
                     </div>
-                    <span className="text-3xl">{role.icon}</span>
-                    <span className={`text-lg font-semibold ${
-                      selected === role.value ? 'text-green-700' : 'text-gray-700'
+                    <span className="text-4xl">{role.icon}</span>
+                    <span className={`text-xl font-bold ${
+                      selected === role.value ? 'text-green-700' : 'text-gray-800'
                     }`} style={{ fontFamily: 'Cairo, sans-serif' }}>
                       {role.label}
                     </span>
