@@ -1,6 +1,6 @@
 import type { Route } from "./+types/login";
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -27,6 +27,8 @@ export function meta({}: Route.MetaArgs) {
 export default function Login() {
   const { isAuthenticated, login, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectUrl = searchParams.get('redirect') || '/';
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -41,9 +43,9 @@ export default function Login() {
 
   useEffect(() => {
     if (isAuthenticated && !authLoading) {
-      navigate("/");
+      navigate(redirectUrl);
     }
-  }, [isAuthenticated, authLoading, navigate]);
+  }, [isAuthenticated, authLoading, navigate, redirectUrl]);
 
   const onSubmit = async (data: LoginFormData) => {
     setError(null);
@@ -51,7 +53,7 @@ export default function Login() {
 
     try {
       await login(data.emailOrPhone, data.password);
-      navigate("/");
+      navigate(redirectUrl);
     } catch (err: any) {
       setError(err?.message || "فشل تسجيل الدخول. الرجاء التحقق من بياناتك والمحاولة مرة أخرى.");
     } finally {
@@ -252,7 +254,7 @@ export default function Login() {
                 ليس لديك حساب؟
               </p>
               <Link
-                to="/register"
+                to={`/register${redirectUrl !== '/' ? `?redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
                 className="inline-flex items-center text-green-600 hover:text-green-700 font-semibold transition-colors"
                 style={{ fontFamily: 'Cairo, sans-serif' }}
               >

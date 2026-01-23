@@ -14,6 +14,8 @@ export default function AuctionJoin() {
     const [searchParams] = useSearchParams();
     const ownerMode = searchParams.get('ownerMode') === 'true';
     const navigate = useNavigate();
+    const [checkingAuth, setCheckingAuth] = useState(true);
+    const [isAuthenticated, setIsAuthenticated] = useState(false);
     
     const connectionRef = useRef<HubConnection | null>(null);
     const [auction, setAuction] = useState<AuctionDetail | null>(null);
@@ -36,14 +38,38 @@ export default function AuctionJoin() {
     const [userId, setUserId] = useState<number | null>(null);
     const lastBidRef = useRef<{ price: number; userId: number; auctionId: number; time: string } | null>(null);
 
-    // Initialize User
+    // Check Authentication
     useEffect(() => {
-        getAuthUser().then((auth: any) => {
-            if (auth?.userId || auth?.id) {
-                setUserId(Number(auth.userId || auth.id));
+        const checkAuth = async () => {
+            try {
+                const token = await getAuthToken();
+                const auth = await getAuthUser();
+                
+                if (token && auth && (auth?.userId || auth?.id)) {
+                    setIsAuthenticated(true);
+                    setUserId(Number(auth.userId || auth.id));
+                } else {
+                    setIsAuthenticated(false);
+                    // If not owner mode, redirect to login
+                    if (!ownerMode) {
+                        const returnUrl = `/auctions/${auctionId}/join`;
+                        navigate(`/login?redirect=${encodeURIComponent(returnUrl)}`);
+                    }
+                }
+            } catch (error) {
+                console.error('Auth check error:', error);
+                setIsAuthenticated(false);
+                if (!ownerMode) {
+                    const returnUrl = `/auctions/${auctionId}/join`;
+                    navigate(`/login?redirect=${encodeURIComponent(returnUrl)}`);
+                }
+            } finally {
+                setCheckingAuth(false);
             }
-        });
-    }, []);
+        };
+        
+        checkAuth();
+    }, [auctionId, ownerMode, navigate]);
 
     // Fetch Data
     useEffect(() => {
@@ -415,7 +441,53 @@ export default function AuctionJoin() {
     };
 
     const isAuctionOpen = auctionStatus === "open";
-    const canBid = connected && joined && isAuctionOpen && !submittingBid && !ownerMode;
+    const canBid = connected && joined && isAuctionOpen && !submittingBid && !ownerMode && isAuthenticated;
+
+    // Show loading while checking auth
+    if (checkingAuth) {
+        return (
+            <div className="min-h-screen bg-gray-50">
+                <Header />
+                <div className="flex justify-center items-center h-[calc(100vh-80px)]">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+                </div>
+            </div>
+        );
+    }
+
+    // Show login prompt if not authenticated and not in owner mode
+    if (!isAuthenticated && !ownerMode) {
+        return (
+            <div className="min-h-screen bg-gray-50">
+                <Header />
+                <div className="max-w-2xl mx-auto px-4 py-20">
+                    <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-8 text-center">
+                        <div className="w-20 h-20 rounded-full bg-yellow-100 flex items-center justify-center mx-auto mb-6">
+                            <svg className="w-10 h-10 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                            </svg>
+                        </div>
+                        <h2 className="text-2xl font-bold text-gray-900 mb-3">يجب تسجيل الدخول</h2>
+                        <p className="text-gray-600 mb-8">يجب عليك تسجيل الدخول للانضمام إلى المزاد والمزايدة</p>
+                        <div className="flex gap-4 justify-center">
+                            <button
+                                onClick={() => navigate(`/login?redirect=${encodeURIComponent(`/auctions/${auctionId}/join`)}`)}
+                                className="px-6 py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 transition-colors"
+                            >
+                                تسجيل الدخول
+                            </button>
+                            <button
+                                onClick={() => navigate(`/register?redirect=${encodeURIComponent(`/auctions/${auctionId}/join`)}`)}
+                                className="px-6 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors"
+                            >
+                                إنشاء حساب
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     if (loading) return <div className="p-10 text-center">جاري التحميل...</div>;
     if (error || !auction) return <div className="p-10 text-center text-red-600">{error || "خطأ"}</div>;

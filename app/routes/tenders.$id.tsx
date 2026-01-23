@@ -57,7 +57,14 @@ export default function TenderDetail() {
     useEffect(() => { fetchData(); }, [tenderId]);
 
     const handleSubmitOffer = async () => {
-        if (!userId) return alert("سجل الدخول أولاً");
+        if (!userId) {
+            // Show login/register prompt
+            const shouldLogin = confirm("يجب تسجيل الدخول لتقديم عرض. هل تريد الانتقال إلى صفحة تسجيل الدخول؟");
+            if (shouldLogin) {
+                navigate(`/login?redirect=${encodeURIComponent(`/tenders/${tenderId}`)}`);
+            }
+            return;
+        }
         if (!offerPrice) return alert("أدخل السعر");
         
         setSubmitting(true);
@@ -159,29 +166,54 @@ export default function TenderDetail() {
                                 !isAwarded && (
                                     <div className="mt-8 pt-8 border-t border-gray-100">
                                         <h3 className="text-xl font-bold mb-4">تقديم عرض</h3>
-                                        <div className="space-y-4">
-                                            <input 
-                                                type="number" 
-                                                placeholder="السعر المقترح (ل.س)" 
-                                                value={offerPrice}
-                                                onChange={(e) => setOfferPrice(e.target.value)}
-                                                className="w-full p-3 rounded-xl border border-gray-300"
-                                            />
-                                            <textarea 
-                                                placeholder="تفاصيل العرض (اختياري)" 
-                                                value={offerDesc}
-                                                onChange={(e) => setOfferDesc(e.target.value)}
-                                                className="w-full p-3 rounded-xl border border-gray-300"
-                                                rows={3}
-                                            />
-                                            <button 
-                                                onClick={handleSubmitOffer}
-                                                disabled={submitting}
-                                                className="w-full py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700"
-                                            >
-                                                {submitting ? "جاري الإرسال..." : "إرسال العرض"}
-                                            </button>
-                                        </div>
+                                        {!userId ? (
+                                            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6 text-center">
+                                                <div className="w-16 h-16 rounded-full bg-yellow-100 flex items-center justify-center mx-auto mb-4">
+                                                    <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                                                    </svg>
+                                                </div>
+                                                <p className="text-gray-700 font-bold mb-4">يجب تسجيل الدخول لتقديم عرض</p>
+                                                <div className="flex gap-3 justify-center">
+                                                    <button
+                                                        onClick={() => navigate(`/login?redirect=${encodeURIComponent(`/tenders/${tenderId}`)}`)}
+                                                        className="px-6 py-2 bg-green-600 text-white rounded-lg font-bold hover:bg-green-700 transition-colors"
+                                                    >
+                                                        تسجيل الدخول
+                                                    </button>
+                                                    <button
+                                                        onClick={() => navigate(`/register?redirect=${encodeURIComponent(`/tenders/${tenderId}`)}`)}
+                                                        className="px-6 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-colors"
+                                                    >
+                                                        إنشاء حساب
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-4">
+                                                <input 
+                                                    type="number" 
+                                                    placeholder="السعر المقترح (ل.س)" 
+                                                    value={offerPrice}
+                                                    onChange={(e) => setOfferPrice(e.target.value)}
+                                                    className="w-full p-3 rounded-xl border border-gray-300"
+                                                />
+                                                <textarea 
+                                                    placeholder="تفاصيل العرض (اختياري)" 
+                                                    value={offerDesc}
+                                                    onChange={(e) => setOfferDesc(e.target.value)}
+                                                    className="w-full p-3 rounded-xl border border-gray-300"
+                                                    rows={3}
+                                                />
+                                                <button 
+                                                    onClick={handleSubmitOffer}
+                                                    disabled={submitting}
+                                                    className="w-full py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700"
+                                                >
+                                                    {submitting ? "جاري الإرسال..." : "إرسال العرض"}
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 )
                             )}
