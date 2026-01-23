@@ -7,6 +7,11 @@ import * as signalR from '@microsoft/signalr';
  * @returns SignalR HubConnection instance
  */
 export function createSignalRConnection(hubUrl: string, accessToken?: string) {
+    console.log('🔌 [Socket] Creating SignalR connection...', {
+        hubUrl,
+        hasToken: !!accessToken
+    });
+    
     const options: signalR.IHttpConnectionOptions = {};
     
     if (accessToken) {
@@ -18,6 +23,11 @@ export function createSignalRConnection(hubUrl: string, accessToken?: string) {
         .withAutomaticReconnect()
         .build();
 
+    console.log('✅ [Socket] SignalR connection created', {
+        hubUrl,
+        state: connection.state
+    });
+
     return connection;
 }
 
@@ -27,10 +37,21 @@ export function createSignalRConnection(hubUrl: string, accessToken?: string) {
  */
 export async function startConnection(connection: signalR.HubConnection): Promise<void> {
     try {
+        console.log('🚀 [Socket] Starting SignalR connection...', {
+            state: connection.state,
+            hubUrl: (connection as any).connection?.url || 'unknown'
+        });
         await connection.start();
-        console.log('SignalR connection established');
-    } catch (error) {
-        console.error('Error starting SignalR connection:', error);
+        console.log('✅ [Socket] SignalR connection established', {
+            state: connection.state,
+            connectionId: (connection as any).connectionId
+        });
+    } catch (error: any) {
+        console.error('❌ [Socket] Error starting SignalR connection:', {
+            error: error.message || error,
+            stack: error.stack,
+            state: connection.state
+        });
         throw error;
     }
 }
@@ -41,10 +62,17 @@ export async function startConnection(connection: signalR.HubConnection): Promis
  */
 export async function stopConnection(connection: signalR.HubConnection): Promise<void> {
     try {
+        console.log('🔌 [Socket] Stopping SignalR connection...', {
+            state: connection.state
+        });
         await connection.stop();
-        console.log('SignalR connection stopped');
-    } catch (error) {
-        console.error('Error stopping SignalR connection:', error);
+        console.log('✅ [Socket] SignalR connection stopped successfully');
+    } catch (error: any) {
+        console.error('❌ [Socket] Error stopping SignalR connection:', {
+            error: error.message || error,
+            stack: error.stack,
+            state: connection.state
+        });
     }
 }
 

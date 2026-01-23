@@ -124,6 +124,13 @@ export default function AuctionJoin() {
             const baseUrl = import.meta.env.VITE_API_URL || 'https://alhal.awnak.net';
             const hubUrl = `${baseUrl.replace(/\/$/, '')}/hubs/auctions`;
             
+            console.log('🔌 [Socket] Starting connection...', {
+                hubUrl,
+                auctionId: auction.auctionId,
+                userId,
+                hasToken: !!token
+            });
+            
             // Build connection with authentication
             const builder = new HubConnectionBuilder()
                 .withUrl(hubUrl, token ? {
@@ -133,6 +140,8 @@ export default function AuctionJoin() {
                 .withAutomaticReconnect([0, 2000, 10000, 30000]);
             
             const conn = builder.build();
+            
+            console.log('🔌 [Socket] Connection builder created, state:', conn.state);
 
             // Configure timeouts for better reliability
             (conn as any).serverTimeoutInMilliseconds = 60000;
@@ -227,7 +236,11 @@ export default function AuctionJoin() {
             });
 
             conn.onclose((error) => {
-                console.log("🔌 Connection closed", error);
+                console.log("🔌 [Socket] Connection closed", {
+                    error: error?.message || error,
+                    state: conn.state,
+                    auctionId: auction.auctionId
+                });
                 setConnected(false);
                 setJoined(false);
                 if (error) {
@@ -236,35 +249,69 @@ export default function AuctionJoin() {
             });
 
             conn.onreconnecting((error) => {
-                console.log("🔄 Reconnecting...", error);
+                console.log("🔄 [Socket] Reconnecting...", {
+                    error: error?.message || error,
+                    state: conn.state,
+                    auctionId: auction.auctionId
+                });
                 setConnected(false);
                 setJoined(false);
             });
 
             conn.onreconnected((connectionId) => {
-                console.log("✅ Reconnected:", connectionId);
+                console.log("✅ [Socket] Reconnected:", {
+                    connectionId,
+                    state: conn.state,
+                    auctionId: auction.auctionId
+                });
                 setConnectionError(null);
                 setConnected(true);
                 // Rejoin auction after reconnection
                 if (auction && userId) {
+                    console.log('🔄 [Socket] Rejoining auction after reconnection...');
                     conn.invoke("JoinAuction", auction.auctionId, userId, null)
-                        .then(() => setJoined(true))
-                        .catch(console.error);
+                        .then(() => {
+                            console.log('✅ [Socket] Successfully rejoined auction');
+                            setJoined(true);
+                        })
+                        .catch((err) => {
+                            console.error('❌ [Socket] Failed to rejoin auction:', err);
+                        });
                 }
             });
 
             // Start connection
+            console.log('🚀 [Socket] Starting connection...');
             await conn.start();
+            console.log('✅ [Socket] Connection started successfully', {
+                state: conn.state,
+                connectionId: (conn as any).connectionId,
+                hubUrl
+            });
+            
             connectionRef.current = conn;
             setConnected(true);
             setConnectionError(null);
             
             // Join auction
+            console.log('🎯 [Socket] Joining auction...', {
+                auctionId: auction.auctionId,
+                userId
+            });
             await conn.invoke("JoinAuction", auction.auctionId, userId, null);
             setJoined(true);
-            console.log("✅ Connected and joined auction:", auction.auctionId);
+            console.log("✅ [Socket] Connected and joined auction successfully:", {
+                auctionId: auction.auctionId,
+                state: conn.state
+            });
         } catch (e: any) {
-            console.error("❌ SignalR Connection Error", e);
+            console.error("❌ [Socket] SignalR Connection Error", {
+                error: e.message || e,
+                stack: e.stack,
+                auctionId: auction?.auctionId,
+                userId,
+                hubUrl: `${import.meta.env.VITE_API_URL || 'https://alhal.awnak.net'}/hubs/auctions`
+            });
             setConnectionError(e.message || "فشل الاتصال بالخادم");
             setConnected(false);
             setJoined(false);
@@ -277,7 +324,17 @@ export default function AuctionJoin() {
         }
         return () => {
             if (connectionRef.current) {
-                connectionRef.current.stop().catch(console.error);
+                console.log('🔌 [Socket] Cleaning up connection...', {
+                    state: connectionRef.current.state,
+                    auctionId: auction?.auctionId
+                });
+                connectionRef.current.stop()
+                    .then(() => {
+                        console.log('✅ [Socket] Connection stopped successfully');
+                    })
+                    .catch((err) => {
+                        console.error('❌ [Socket] Error stopping connection:', err);
+                    });
                 connectionRef.current = null;
             }
             setConnected(false);

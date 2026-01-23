@@ -203,6 +203,12 @@ export default function ChatConversationPage() {
         const baseUrl = getApiBaseUrl();
         const hubUrl = `${(baseUrl || '').replace(/\/$/, '')}/hubs/chat`;
 
+        console.log('🔌 [Socket] Starting chat connection...', {
+          hubUrl,
+          conversationId: numericConversationId,
+          hasToken: !!token
+        });
+
         const hubOptions: signalR.IHttpConnectionOptions | undefined = token
           ? { accessTokenFactory: () => token }
           : undefined;
@@ -215,6 +221,8 @@ export default function ChatConversationPage() {
         }
 
         const connection = builder.withAutomaticReconnect().build();
+        
+        console.log('🔌 [Socket] Chat connection builder created, state:', connection.state);
 
         connection.on('MessageCreated', (payload: any) => {
           if (!isMounted || !payload) return;
@@ -225,25 +233,79 @@ export default function ChatConversationPage() {
           }
         });
 
-        connection.onreconnected(() => {
-          connection.invoke('JoinConversation', numericConversationId).catch(() => {});
+        connection.onclose((error) => {
+          console.log('🔌 [Socket] Chat connection closed', {
+            error: error?.message || error,
+            state: connection.state,
+            conversationId: numericConversationId
+          });
+          setConnected(false);
+        });
+
+        connection.onreconnecting((error) => {
+          console.log('🔄 [Socket] Chat reconnecting...', {
+            error: error?.message || error,
+            state: connection.state,
+            conversationId: numericConversationId
+          });
+          setConnected(false);
+        });
+
+        connection.onreconnected((connectionId) => {
+          console.log('✅ [Socket] Chat reconnected:', {
+            connectionId,
+            state: connection.state,
+            conversationId: numericConversationId
+          });
+          setConnected(true);
+          console.log('🔄 [Socket] Rejoining conversation after reconnection...');
+          connection.invoke('JoinConversation', numericConversationId)
+            .then(() => {
+              console.log('✅ [Socket] Successfully rejoined conversation');
+            })
+            .catch((err) => {
+              console.error('❌ [Socket] Failed to rejoin conversation:', err);
+            });
           loadMessages(1, { replace: false }).catch(() => {});
         });
 
+        console.log('🚀 [Socket] Starting chat connection...');
         await connection.start();
+        console.log('✅ [Socket] Chat connection started successfully', {
+          state: connection.state,
+          connectionId: (connection as any).connectionId,
+          hubUrl
+        });
+        
         if (!isMounted) {
+          console.log('⚠️ [Socket] Component unmounted, stopping connection');
           await connection.stop();
           return;
         }
         connectionRef.current = connection;
         setConnected(true);
         try {
+          console.log('🎯 [Socket] Joining conversation...', {
+            conversationId: numericConversationId
+          });
           await connection.invoke('JoinConversation', numericConversationId);
+          console.log('✅ [Socket] Successfully joined conversation:', {
+            conversationId: numericConversationId,
+            state: connection.state
+          });
         } catch (joinErr) {
-          console.warn('Failed to join conversation hub room', joinErr);
+          console.error('❌ [Socket] Failed to join conversation hub room:', {
+            error: joinErr,
+            conversationId: numericConversationId
+          });
         }
-      } catch (e) {
-        console.error('Failed to initialize chat hub connection', e);
+      } catch (e: any) {
+        console.error('❌ [Socket] Failed to initialize chat hub connection:', {
+          error: e.message || e,
+          stack: e.stack,
+          conversationId: numericConversationId,
+          hubUrl: `${getApiBaseUrl()}/hubs/chat`
+        });
       } finally {
         if (isMounted) {
           setConnectingSocket(false);
@@ -258,8 +320,18 @@ export default function ChatConversationPage() {
       const conn = connectionRef.current;
       connectionRef.current = null;
       if (conn) {
+        console.log('🔌 [Socket] Cleaning up chat connection...', {
+          state: conn.state,
+          conversationId: numericConversationId
+        });
         conn.off('MessageCreated');
-        conn.stop().catch(() => {});
+        conn.stop()
+          .then(() => {
+            console.log('✅ [Socket] Chat connection stopped successfully');
+          })
+          .catch((err) => {
+            console.error('❌ [Socket] Error stopping chat connection:', err);
+          });
       }
       setConnected(false);
     };
