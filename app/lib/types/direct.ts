@@ -12,6 +12,7 @@ export interface DirectListing {
     status?: string | null;
     productMainImage?: string | null;
     productCardColor?: string | null;
+    productImageUrl?: string | null;
     images?: string[] | null;
 }
 

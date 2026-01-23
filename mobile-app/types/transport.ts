@@ -96,9 +96,19 @@ export interface TransportRequest {
   distanceKm: number;
   productType: string;
   weightKg: number;
-  preferredPickupDate: string;
-  preferredDeliveryDate: string;
-  specialRequirements: string;
+  preferredPickupDate?: string;
+  preferredDeliveryDate?: string;
+  specialRequirements?: string;
+  createdAt?: string;
+  status?: string;
+  offers?: TransportOffer[];
+}
+
+export interface TransportRequestsResponse {
+  items: TransportRequest[];
+  totalCount: number;
+  pageNumber: number;
+  pageSize: number;
 }
 
 export interface CreateTransportRequestDto {

@@ -1,4 +1,5 @@
 import { useAuthGate } from "@/hooks/useAuthGate";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 import {
   getAuctionById,
   listAuctionsCreatedByUser,
@@ -26,8 +27,9 @@ import React, {
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
-  FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -36,7 +38,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 type PriceTickPayload = {
   auctionId?: number;
@@ -129,7 +131,18 @@ const CountdownTimer: React.FC<CountdownTimerProps> = ({ endTime }) => {
 };
 
 export default function AuctionJoinScreen() {
+  const insets = useSafeAreaInsets();
   useAuthGate(); // Ensure user is authenticated
+  const { canJoinAuction, loading: permsLoading } = useUserPermissions();
+  
+  useEffect(() => {
+      if (!permsLoading && !canJoinAuction) {
+          Alert.alert("غير مصرح", "ليس لديك صلاحية للانضمام للمزادات", [
+             { text: "حسناً", onPress: () => router.back() }
+          ]);
+      }
+  }, [canJoinAuction, permsLoading]);
+
   const { id, ownerMode } = useLocalSearchParams<{
     id: string;
     ownerMode?: string;
@@ -138,9 +151,35 @@ export default function AuctionJoinScreen() {
     price?: number;
     userId?: number;
     auctionId?: number;
+    time?: string;
   } | null>(null);
   const connectionRef = useRef<HubConnection | null>(null);
+  const bidsScrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollView>(null);
   const ImTheOwner = ownerMode === "true";
+
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastType, setToastType] = useState<"success" | "error">("success");
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  const showToast = useCallback((message: string, type: "success" | "error" = "success") => {
+    setToastMessage(message);
+    setToastType(type);
+    Animated.sequence([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+      Animated.delay(3000),
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }),
+    ]).start(() => setToastMessage(null));
+  }, [fadeAnim]);
 
   // Data states
   const [auction, setAuction] = useState<AuctionDetail | null>(null);
@@ -182,6 +221,29 @@ export default function AuctionJoinScreen() {
   const baseUrl = getApiBaseUrl();
   const hubUrl = useMemo(() => `${baseUrl}/hubs/auctions`, [baseUrl]);
 
+  useEffect(() => {
+    const keyboardDidShowListener = Keyboard.addListener(
+      "keyboardDidShow",
+      () => {
+        setIsKeyboardVisible(true);
+        setTimeout(() => {
+          scrollViewRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
+    );
+    const keyboardDidHideListener = Keyboard.addListener(
+      "keyboardDidHide",
+      () => {
+        setIsKeyboardVisible(false);
+      }
+    );
+
+    return () => {
+      keyboardDidShowListener.remove();
+      keyboardDidHideListener.remove();
+    };
+  }, []);
+
   // Fetch auction and crop data
   useEffect(() => {
     const fetchData = async () => {
@@ -213,11 +275,16 @@ export default function AuctionJoinScreen() {
         // تحميل المزايدات
         try {
           const bidsResponse = await listBidsByAuctionId(Number(id));
-          const apiData = bidsResponse?.data?.data ?? bidsResponse?.data ?? [];
+          const apiData = (bidsResponse?.data as any)?.data ?? bidsResponse?.data ?? [];
           console.log("📥 Loaded bids:", apiData.length);
 
           if (Array.isArray(apiData)) {
-            const formatted = apiData.map((b: any) => ({
+            const sortedData = [...apiData].sort(
+              (a: any, b: any) =>
+                new Date(a.createdAt).getTime() -
+                new Date(b.createdAt).getTime()
+            );
+            const formatted = sortedData.map((b: any) => ({
               price: b.bidAmount || b.price || 0,
               minIncrement: b.minIncrement || response.data.minIncrement,
               status: b.status || response.data.status,
@@ -237,7 +304,7 @@ export default function AuctionJoinScreen() {
         setCurrentPrice(response.data.currentPrice);
         setAuctionStatus(response.data.status);
         setBidIncrement(response.data.minIncrement.toString());
-        setMaxPrice(response.data.maxPrice.toString());
+        setMaxPrice(response.data.maxPrice);
 
         if (response.data.cropId) {
           try {
@@ -266,7 +333,7 @@ export default function AuctionJoinScreen() {
               setIsOwner(Boolean(found));
             }
           }
-        } catch {}
+        } catch { }
       } catch (err) {
         console.error("Error fetching auction details:", err);
         setError("فشل في تحميل تفاصيل المزاد");
@@ -310,7 +377,7 @@ export default function AuctionJoinScreen() {
         lastBidRef.current.auctionId === payload.auctionId &&
         Math.abs(
           new Date().getTime() -
-            new Date(lastBidRef.current?.time || 0).getTime()
+          new Date(lastBidRef.current?.time || 0).getTime()
         ) < 2000
       ) {
         return;
@@ -326,18 +393,22 @@ export default function AuctionJoinScreen() {
       setCurrentPrice(payload.currentPrice);
       setMinIncrement(payload.minIncrement);
       setBids((prev) => [
+        ...prev,
         {
           price: payload.currentPrice,
           minIncrement: payload.minIncrement,
           status: payload.status,
-          time: new Date().toLocaleTimeString(),
+          time: new Date().toLocaleTimeString("ar-EG", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
           userId: payload.userId,
         },
-        ...prev,
       ]);
 
       if (payload.userId === userId) {
         console.log("🟢 أنت قمت بالمزايدة على السعر:", payload.currentPrice);
+        showToast("تم تقديم عرضك بنجاح", "success");
       } else {
         console.log(
           `🟡 مستخدم آخر (${payload.userId}) قام بالمزايدة على ${payload.currentPrice}`
@@ -367,7 +438,30 @@ export default function AuctionJoinScreen() {
 
     conn.on("Error", (err: any) => {
       console.error(" WebSocket error:", err);
-      Alert.alert("خطأ", err?.message || "حدث خطأ في الاتصال");
+      let message = "حدث خطأ في الاتصال";
+
+      if (typeof err === "string") {
+        // Try to parse JSON if it looks like JSON
+        if (err.trim().startsWith("{")) {
+          try {
+            const parsed = JSON.parse(err);
+            message = parsed.message || parsed.code || err;
+          } catch {
+            message = err;
+          }
+        } else {
+          message = err;
+        }
+      } else if (err?.message) {
+        message = err.message;
+      }
+
+      // Translate specific error messages if needed
+      if (message.includes("Bid cannot exceed government price limit")) {
+        message = "لا يمكن أن يتجاوز العرض الحد الأقصى للسعر الحكومي";
+      }
+
+      showToast(message, "error");
     });
 
     conn.onclose(() => {
@@ -396,16 +490,13 @@ export default function AuctionJoinScreen() {
       await conn.invoke("GetCurrentPrice", auction.auctionId);
     } catch (error: any) {
       console.error("Connection error:", error);
-      Alert.alert(
-        "خطأ في الاتصال",
-        "فشل الاتصال بخادم المزاد. جارٍ إعادة المحاولة..."
-      );
+      showToast("فشل الاتصال بخادم المزاد. جارٍ إعادة المحاولة...", "error");
       setTimeout(() => {
         connectionRef.current = null;
         startConnection();
       }, 3000);
     }
-  }, [auction, userId, hubUrl]);
+  }, [auction, userId, hubUrl, showToast]);
 
   useEffect(() => {
     if (auction && userId && !isOwner) {
@@ -416,7 +507,7 @@ export default function AuctionJoinScreen() {
       if (state !== "active") {
         const c = connectionRef.current;
         connectionRef.current = null;
-        if (c) c.stop().catch(() => {});
+        if (c) c.stop().catch(() => { });
       } else if (auction && userId) {
         startConnection();
       }
@@ -430,7 +521,7 @@ export default function AuctionJoinScreen() {
       }
       try {
         sub.remove();
-      } catch {}
+      } catch { }
     };
   }, [auction, userId, isOwner, startConnection]);
 
@@ -440,7 +531,7 @@ export default function AuctionJoinScreen() {
       Alert.alert("غير مسموح", "لا يمكنك الانضمام أو المزايدة على مزادك الخاص");
       try {
         router.replace(`/auctions/${id}` as any);
-      } catch {}
+      } catch { }
     }
   }, [isOwner, id]);
 
@@ -450,20 +541,20 @@ export default function AuctionJoinScreen() {
     const increment = parseFloat(bidIncrement);
 
     if (isNaN(increment) || increment < auction.minIncrement) {
-      Alert.alert(
-        "خطأ",
-        `الحد الأدنى للزيادة هو ${auction.minIncrement.toLocaleString()} ل.س`
+      showToast(
+        `الحد الأدنى للزيادة هو ${auction.minIncrement.toLocaleString()} ل.س`,
+        "error"
       );
       return;
     }
 
-    if (isNaN(increment) || increment > auction?.maxPrice) {
-      Alert.alert(
-        "خطأ",
-        `الحد الأعلى  للزيادة هو ${auction?.maxPrice.toLocaleString()} ل.س`
-      );
-      return;
-    }
+    // if (isNaN(increment) || increment > auction?.maxPrice) {
+    //   showToast(
+    //     `الحد الأعلى  للزيادة هو ${auction?.maxPrice.toLocaleString()} ل.س`,
+    //     "error"
+    //   );
+    //   return;
+    // }
 
     const finalBidAmount = currentPrice + increment;
 
@@ -475,17 +566,14 @@ export default function AuctionJoinScreen() {
         bidAmount: finalBidAmount,
       });
 
-      Alert.alert("نجح", "تم تقديم عرضك بنجاح");
+      // Alert.alert("نجح", "تم تقديم عرضك بنجاح");
       // Reset to minimum increment after successful bid
       await refreshBids();
 
       setBidIncrement(auction.minIncrement.toString());
     } catch (error: any) {
       console.error("Bid error:", error);
-      Alert.alert(
-        "فشل تقديم العرض",
-        error?.message || "حدث خطأ أثناء تقديم عرضك"
-      );
+      showToast(error?.message || "حدث خطأ أثناء تقديم عرضك", "error");
     } finally {
       setSubmittingBid(false);
     }
@@ -499,11 +587,15 @@ export default function AuctionJoinScreen() {
     if (!id) return;
     try {
       const bidsResponse = await listBidsByAuctionId(Number(id));
-      const apiData = bidsResponse?.data?.data ?? bidsResponse?.data ?? [];
+      const apiData = (bidsResponse?.data as any)?.data ?? bidsResponse?.data ?? [];
       console.log("🔄 Refresh bids:", apiData.length);
 
       if (Array.isArray(apiData)) {
-        const formatted = apiData.map((b: any) => ({
+        const sortedData = [...apiData].sort(
+          (a: any, b: any) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+        const formatted = sortedData.map((b: any) => ({
           price: b.bidAmount || b.price || 0,
           minIncrement: b.minIncrement || auction?.minIncrement,
           status: b.status || auction?.status,
@@ -587,301 +679,300 @@ export default function AuctionJoinScreen() {
     connected && joined && isAuctionOpen && !submittingBid && !isOwner;
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-gray-50"
-      edges={["top", "left", "right"]}
-    >
-      <Stack.Screen options={{ headerShown: false }} />
-
-      {/* Custom Header */}
-      <View className="flex-row items-center px-4 py-3 bg-white border-b border-gray-100">
-        <Pressable
-          onPress={() => router.back()}
-          className="justify-center items-center w-10 h-10 bg-gray-100 rounded-lg active:bg-gray-200"
-        >
-          <Ionicons name="arrow-forward" size={24} color="#1F2937" />
-        </Pressable>
-        <Text
-          className="flex-1 mr-10 text-xl text-center text-gray-900 font-cairo-bold"
-          numberOfLines={1}
-        >
-          {auction.auctionTitle || "المزاد المباشر"}
-        </Text>
-      </View>
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1"
+    <View style={{ flex: 1, backgroundColor: 'white' }}>
+      <SafeAreaView
+        className="flex-1 bg-gray-50"
+        edges={["top", "left", "right"]}
       >
-        <ScrollView
-          className="flex-1"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 100 }}
-        >
-          {/* Connection Status */}
-          <View
-            className={`px-4 py-2 ${connected ? "bg-emerald-50" : "bg-yellow-50"}`}
+        <Stack.Screen options={{ headerShown: false }} />
+
+        {/* Custom Header */}
+        <View className="flex-row items-center px-4 py-3 bg-white border-b border-gray-100">
+          <Pressable
+            onPress={() => router.back()}
+            className="justify-center items-center w-10 h-10 bg-gray-100 rounded-lg active:bg-gray-200"
           >
-            <View className="flex-row gap-2 justify-center items-center">
-              <View
-                className={`w-2 h-2 rounded-full ${connected ? "bg-emerald-600" : "bg-yellow-600"}`}
-              />
-              <Text
-                className={`text-sm font-cairo-semibold ${connected ? "text-emerald-700" : "text-yellow-700"}`}
-              >
-                {connected ? "متصل" : "جارٍ الاتصال..."}
-              </Text>
-            </View>
-          </View>
+            <Ionicons name="arrow-forward" size={24} color="#1F2937" />
+          </Pressable>
+          <Text
+            className="flex-1 mr-10 text-xl text-center text-gray-900 font-cairo-bold"
+            numberOfLines={1}
+          >
+            {auction.auctionTitle || "المزاد المباشر"}
+          </Text>
+        </View>
 
-          <View className="p-4">
-            {/* Countdown Timer */}
-            <CountdownTimer endTime={auction.endTime} />
-
-            {/* Current Price Card */}
-            <View className="p-6 mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
-              <Text className="mb-2 text-sm text-center text-gray-600 font-cairo-semibold">
-                السعر الحالي
-              </Text>
-              <Text className="mb-1 text-4xl text-center text-emerald-700 font-cairo-bold">
-                {displayPrice.toLocaleString()}
-              </Text>
-              <Text className="text-base text-center text-gray-500 font-cairo">
-                ليرة سورية
-              </Text>
-            </View>
-
-            {/* Auction Info */}
-            <View className="p-4 mt-4 bg-white rounded-xl ">
-              <View className="flex-row justify-between items-center mb-2">
-                <Text className="text-sm text-gray-600 font-cairo">
-                  السعر الابتدائي:
-                </Text>
-                <Text className="text-sm text-gray-900 font-cairo-bold">
-                  {auction.startingPrice.toLocaleString()} ل.س
-                </Text>
-              </View>
-              <View className="flex-row justify-between items-center">
-                <Text className="text-sm text-gray-600 font-cairo">
-                  الحد الأدنى للزيادة:
-                </Text>
-                <Text className="text-sm text-emerald-700 font-cairo-bold">
-                  {auction.minIncrement.toLocaleString()} ل.س
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}
+          style={{ flex: 1 }}
+        >
+          <ScrollView
+            ref={scrollViewRef}
+            className="flex-1"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: isKeyboardVisible ? 250 : 100 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Connection Status */}
+            <View
+              className={`px-4 py-2 ${connected ? "bg-emerald-50" : "bg-yellow-50"}`}
+            >
+              <View className="flex-row gap-2 justify-center items-center">
+                <View
+                  className={`w-2 h-2 rounded-full ${connected ? "bg-emerald-600" : "bg-yellow-600"}`}
+                />
+                <Text
+                  className={`text-sm font-cairo-semibold ${connected ? "text-emerald-700" : "text-yellow-700"}`}
+                >
+                  {connected ? "متصل" : "جارٍ الاتصال..."}
                 </Text>
               </View>
             </View>
 
-            {/* Crop Info (if available) */}
-            {crop && (
-              <View className="py-4 my-4 mt-4 bg-green-50 rounded-xl border border-emerald-100 px-4">
-                <Text className="mb-2 text-base text-gray-800 font-cairo-bold">
-                  معلومات المحصول
+            <View className="p-4">
+              {/* Countdown Timer */}
+              <CountdownTimer endTime={auction.endTime} />
+
+              {/* Current Price Card */}
+              <View className="p-6 mt-4 bg-white rounded-2xl border border-gray-100 shadow-sm">
+                <Text className="mb-2 text-sm text-center text-gray-600 font-cairo-semibold">
+                  السعر الحالي
                 </Text>
-                <View className="gap-2">
-                  {crop.name && (
-                    <View className="flex-row justify-between">
-                      <Text className="text-sm text-gray-600 font-cairo">
-                        الاسم:
-                      </Text>
-                      <Text className="text-sm text-gray-900 font-cairo-bold">
-                        {crop.name}
-                      </Text>
-                    </View>
-                  )}
-                  {crop.quantity > 0 && (
-                    <View className="flex-row justify-between">
-                      <Text className="text-sm text-gray-600 font-cairo">
-                        الكمية:
-                      </Text>
-                      <Text className="text-sm text-gray-900 font-cairo-bold">
-                        {crop.quantity.toLocaleString()} {crop.unit}
-                      </Text>
-                    </View>
-                  )}
-                  {crop.qualityGrade && (
-                    <View className="flex-row justify-between">
-                      <Text className="text-sm text-gray-600 font-cairo">
-                        الجودة:
-                      </Text>
-                      <Text className="text-sm text-gray-900 font-cairo-bold">
-                        {crop.qualityGrade}
-                      </Text>
-                    </View>
-                  )}
+                <Text className="mb-1 text-4xl text-center text-emerald-700 font-cairo-bold">
+                  {displayPrice.toLocaleString()}
+                </Text>
+                <Text className="text-base text-center text-gray-500 font-cairo">
+                  ليرة سورية
+                </Text>
+              </View>
+
+              {/* Auction Info */}
+              <View className="p-4 mt-4 bg-white rounded-xl">
+                <View className="flex-row justify-between items-center mb-2">
+                  <Text className="text-sm text-gray-600 font-cairo">
+                    السعر الابتدائي:
+                  </Text>
+                  <Text className="text-sm text-gray-900 font-cairo-bold">
+                    {auction.startingPrice.toLocaleString()} ل.س
+                  </Text>
+                </View>
+                <View className="flex-row justify-between items-center">
+                  <Text className="text-sm text-gray-600 font-cairo">
+                    الحد الأدنى للزيادة:
+                  </Text>
+                  <Text className="text-sm text-emerald-700 font-cairo-bold">
+                    {auction.minIncrement.toLocaleString()} ل.س
+                  </Text>
                 </View>
               </View>
-            )}
 
-            <View className="mx-4 mt-6 mb-3">
-              <View className="flex-row items-center">
-                <View className="w-2 h-2 bg-red-600 rounded-full mr-2 animate-pulse" />
-                <Text className="text-red-600 font-bold text-sm">بث مباشر</Text>
-                <Text className="text-gray-900 font-bold text-base mr-2">
-                  المزاد المباشر
-                </Text>
-              </View>
-            </View>
-
-            {bids.length === 0 ? (
-              <Text className="text-gray-500 text-center">
-                لا يوجد مزايدات بعد
-              </Text>
-            ) : (
-              <FlatList
-                data={bids}
-                scrollEnabled={true} // ✅ خلي التمرير عند ScrollView فقط
-                nestedScrollEnabled={true}
-                keyExtractor={(_, index) => index.toString()}
-                style={{ maxHeight: 320 }} // نفس max-h-80 تقريبا
-                renderItem={({ item, index }) => (
-                  <View className="bg-white rounded-xl border border-amber-200 p-4 shadow-md mb-2">
-                    <View className="flex-row items-center justify-between">
-                      <View className="w-14 h-14 bg-gradient-to-br from-amber-400 to-amber-500 rounded-xl items-center justify-center shadow-sm">
-                        <Text className="text-emerald-700 text-base font-bold">
-                          {index + 1}
+              {/* Crop Info (if available) */}
+              {crop && (
+                <View className="px-4 py-4 my-4 mt-4 bg-green-50 rounded-xl border border-emerald-100">
+                  <Text className="mb-2 text-base text-gray-800 font-cairo-bold">
+                    معلومات المحصول
+                  </Text>
+                  <View className="gap-2">
+                    {crop.name && (
+                      <View className="flex-row justify-between">
+                        <Text className="text-sm text-gray-600 font-cairo">
+                          الاسم:
+                        </Text>
+                        <Text className="text-sm text-gray-900 font-cairo-bold">
+                          {crop.name}
                         </Text>
                       </View>
-                      <Text className="text-black text-base font-bold">
-                        {item.userId === userId
-                          ? "أنت"
-                          : `مستخدم #${item.userId}`}
-                      </Text>
-                      <View className="flex-1 items-center">
-                        <Text className="text-gray-500 text-xs">
-                          المبلغ السابق
+                    )}
+                    {crop.quantity > 0 && (
+                      <View className="flex-row justify-between">
+                        <Text className="text-sm text-gray-600 font-cairo">
+                          الكمية:
                         </Text>
-                        <Text className="text-gray-700 font-bold text-sm mt-1">
-                          {index > 0 ? bids[index - 1].price : "—"}
+                        <Text className="text-sm text-gray-900 font-cairo-bold">
+                          {crop.quantity.toLocaleString()} {crop.unit}
                         </Text>
+                      </View>
+                    )}
+                    {crop.qualityGrade && (
+                      <View className="flex-row justify-between">
+                        <Text className="text-sm text-gray-600 font-cairo">
+                          الجودة:
+                        </Text>
+                        <Text className="text-sm text-gray-900 font-cairo-bold">
+                          {crop.qualityGrade}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              )}
+
+              <View className="mx-4 mt-6 mb-3">
+                <View className="flex-row items-center">
+                  <View className="mr-2 w-2 h-2 bg-red-600 rounded-full animate-pulse" />
+                  <Text className="text-sm font-bold text-red-600">بث مباشر</Text>
+                  <Text className="mr-2 text-base font-bold text-gray-900">
+                    المزاد المباشر
+                  </Text>
+                </View>
+              </View>
+
+              {bids.length === 0 ? (
+                <Text className="text-center text-gray-500">
+                  لا يوجد مزايدات بعد
+                </Text>
+              ) : (
+                <ScrollView
+                  ref={bidsScrollViewRef}
+                  style={{ maxHeight: 320 }}
+                  nestedScrollEnabled={true}
+                  onContentSizeChange={() =>
+                    bidsScrollViewRef.current?.scrollToEnd({ animated: true })
+                  }
+                  onLayout={() =>
+                    bidsScrollViewRef.current?.scrollToEnd({ animated: true })
+                  }
+                >
+                  {bids.map((item, index) => (
+                    <View
+                      key={index}
+                      className="flex-row justify-between items-center p-3 mb-2 bg-white rounded-xl border border-gray-100 shadow-sm"
+                    >
+                      <View className="flex-row gap-3 items-center">
+                        <View className="justify-center items-center w-10 h-10 bg-amber-100 rounded-full">
+                          <Text className="font-bold text-amber-700">
+                            #{index + 1}
+                          </Text>
+                        </View>
+                        <View>
+                          <Text className="text-sm font-bold text-gray-900">
+                            {item.userId === userId
+                              ? "أنت"
+                              : `مستخدم #${item.userId}`}
+                          </Text>
+                          <Text className="text-xs text-gray-400">
+                            {item.time}
+                          </Text>
+                        </View>
                       </View>
 
                       <View className="items-end">
-                        <Text className="text-gray-500 text-xs mb-1">
-                          المبلغ الجديد
-                        </Text>
-                        <Text className="text-red-600 font-bold text-lg">
-                          {item.price} ل.س
-                        </Text>
-                        <Text className="text-gray-400 text-xs mt-1">
-                          {item.time}
+                        <Text className="text-lg font-bold text-emerald-700">
+                          {item.price.toLocaleString()} ل.س
                         </Text>
                       </View>
                     </View>
-                  </View>
-                )}
-              />
-            )}
+                  ))}
+                </ScrollView>
+              )}
 
-            {/* Quick Bid Buttons */}
-            <View className="mt-4">
-              <Text className="mb-2 text-sm text-gray-700 font-cairo-semibold">
-                زيادة سريعة:
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                {[
-                  auction.minIncrement,
-                  auction.minIncrement * 2,
-                  auction.minIncrement * 5,
-                  auction.minIncrement * 10,
-                ].map((amount) => (
-                  <Pressable
-                    key={amount}
-                    onPress={() => quickBidIncrement(amount)}
-                    className={`px-4 py-2 rounded-lg border ${
-                      parseFloat(bidIncrement) === amount
+              {/* Quick Bid Buttons */}
+              <View className="mt-4">
+                <Text className="mb-2 text-sm text-gray-700 font-cairo-semibold">
+                  زيادة سريعة:
+                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {[
+                    auction.minIncrement,
+                    auction.minIncrement * 2,
+                    auction.minIncrement * 5,
+                    auction.minIncrement * 10,
+                  ].map((amount) => (
+                    <Pressable
+                      key={amount}
+                      onPress={() => quickBidIncrement(amount)}
+                      className={`px-4 py-2 rounded-lg border ${parseFloat(bidIncrement) === amount
                         ? "bg-emerald-50 border-emerald-600"
                         : "bg-white border-gray-300"
-                    } active:opacity-70`}
-                  >
-                    <Text
-                      className={`text-sm font-cairo-bold ${
-                        parseFloat(bidIncrement) === amount
+                        } active:opacity-70`}
+                    >
+                      <Text
+                        className={`text-sm font-cairo-bold ${parseFloat(bidIncrement) === amount
                           ? "text-emerald-700"
                           : "text-gray-700"
-                      }`}
-                    >
-                      +{amount.toLocaleString()}
-                    </Text>
-                  </Pressable>
-                ))}
+                          }`}
+                      >
+                        +{amount.toLocaleString()}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
 
-            {/* Bid Input */}
-            <View className="mt-4">
-              <Text className="mb-2 text-sm text-gray-700 font-cairo-semibold">
-                قيمة الزيادة (ل.س):
-              </Text>
-
-              <TextInput
-                value={bidIncrement}
-                onChangeText={setBidIncrement}
-                keyboardType="numeric"
-                placeholder={`الحد الأدنى ${auction.minIncrement.toLocaleString()}`}
-                className="px-4 py-3 text-lg text-gray-900 bg-white rounded-lg border border-gray-300 font-cairo-bold"
-                editable={canBid}
-              />
-          
-
-              {parseFloat(bidIncrement) > 0 && (
-                <Text className="mt-2 text-base text-center text-gray-600 font-cairo">
-                  عرضك الجديد:{" "}
-                  <Text className="text-emerald-700 font-cairo-bold">
-                    {computedBid.toLocaleString()} ل.س
-                  </Text>
+              {/* Bid Input */}
+              <View className="mt-4">
+                <Text className="mb-2 text-sm text-gray-700 font-cairo-semibold">
+                  قيمة الزيادة (ل.س):
                 </Text>
-              )}
-            </View>
 
-            {/* Place Bid Button */}
-            {ImTheOwner ? (
-              <Pressable
-                onPress={handlePlaceBid}
-                disabled={ImTheOwner}
-                className={`mt-6 py-4 rounded-xl active:opacity-80 ${
-                  !ImTheOwner ? "bg-emerald-700" : "bg-gray-400"
-                }`}
-              >
-                <View className="flex-row gap-2 justify-center items-center">
-                  {submittingBid ? (
-                    <ActivityIndicator size="small" color="white" />
-                  ) : (
-                    <Ionicons name="hammer" size={24} color="white" />
-                  )}
-                  <Text className="text-lg text-white font-cairo-bold">
-                    {ImTheOwner
-                      ? "أنت مالك المزاد"
-                      : submittingBid
-                        ? "جاري تقديم العرض..."
-                        : "قدّم عرضك"}
+                <TextInput
+                  value={bidIncrement}
+                  onChangeText={setBidIncrement}
+                  keyboardType="numeric"
+                  placeholder={`الحد الأدنى ${auction.minIncrement.toLocaleString()}`}
+                  className="px-4 py-3 text-lg text-gray-900 bg-white rounded-lg border border-gray-300 font-cairo-bold"
+                  editable={canBid}
+                />
+
+
+                {parseFloat(bidIncrement) > 0 && (
+                  <Text className="mt-2 text-base text-center text-gray-600 font-cairo">
+                    عرضك الجديد:{" "}
+                    <Text className="text-emerald-700 font-cairo-bold">
+                      {computedBid.toLocaleString()} ل.س
+                    </Text>
                   </Text>
-                </View>
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={handlePlaceBid}
-                disabled={!canBid}
-                className={`mt-6 py-4 rounded-xl active:opacity-80 ${
-                  canBid ? "bg-emerald-700" : "bg-gray-400"
-                }`}
-              >
-                <View className="flex-row gap-2 justify-center items-center">
-                  {submittingBid ? (
-                    <ActivityIndicator size="small" color="white" />
-                  ) : (
-                    <Ionicons name="hammer" size={24} color="white" />
-                  )}
-                  <Text className="text-lg text-white font-cairo-bold">
-                    {isOwner
-                      ? "أنت مالك المزاد"
-                      : submittingBid
-                        ? "جاري تقديم العرض..."
-                        : "قدّم عرضك"}
-                  </Text>
-                </View>
-              </Pressable>
-            )}
-    <View className="">
+                )}
+              </View>
+
+              {/* Place Bid Button */}
+              {ImTheOwner ? (
+                <Pressable
+                  onPress={handlePlaceBid}
+                  disabled={ImTheOwner}
+                  className={`mt-6 py-4 rounded-xl active:opacity-80 ${!ImTheOwner ? "bg-emerald-700" : "bg-gray-400"
+                    }`}
+                >
+                  <View className="flex-row gap-2 justify-center items-center">
+                    {submittingBid ? (
+                      <ActivityIndicator size="small" color="white" />
+                    ) : (
+                      <Ionicons name="hammer" size={24} color="white" />
+                    )}
+                    <Text className="text-lg text-white font-cairo-bold">
+                      {ImTheOwner
+                        ? "أنت مالك المزاد"
+                        : submittingBid
+                          ? "جاري تقديم العرض..."
+                          : "قدّم عرضك"}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={handlePlaceBid}
+                  disabled={!canBid}
+                  className={`mt-6 py-4 rounded-xl active:opacity-80 ${canBid ? "bg-emerald-700" : "bg-gray-400"
+                    }`}
+                >
+                  <View className="flex-row gap-2 justify-center items-center">
+                    {submittingBid ? (
+                      <ActivityIndicator size="small" color="white" />
+                    ) : (
+                      <Ionicons name="hammer" size={24} color="white" />
+                    )}
+                    <Text className="text-lg text-white font-cairo-bold">
+                      {isOwner
+                        ? "أنت مالك المزاد"
+                        : submittingBid
+                          ? "جاري تقديم العرض..."
+                          : "قدّم عرضك"}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
+              <View className="">
                 <Text className="mt-2 text-base text-center text-gray-600 font-cairo">
                   أعلى رقم للزيادة:{" "}
                   <Text className="text-red-700 font-cairo-bold">
@@ -889,16 +980,60 @@ export default function AuctionJoinScreen() {
                   </Text>
                 </Text>
               </View>
-            {!isAuctionOpen && (
-              <View className="p-4 mt-4 bg-red-50 rounded-lg">
-                <Text className="text-sm text-center text-red-700 font-cairo-bold">
-                  المزاد مغلق حالياً
-                </Text>
-              </View>
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+              {!isAuctionOpen && (
+                <View className="p-4 mt-4 bg-red-50 rounded-lg">
+                  <Text className="text-sm text-center text-red-700 font-cairo-bold">
+                    المزاد مغلق حالياً
+                  </Text>
+                </View>
+              )}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+      {insets.bottom > 0 && <View style={{ height: insets.bottom, backgroundColor: 'white' }} />}
+
+      {toastMessage && (
+        <Animated.View
+          style={{
+            position: "absolute",
+            bottom: 100,
+            left: 20,
+            right: 20,
+            backgroundColor: toastType === "success" ? "#ecfdf5" : "#fef2f2",
+            borderColor: toastType === "success" ? "#10b981" : "#ef4444",
+            borderWidth: 1,
+            borderRadius: 12,
+            padding: 16,
+            flexDirection: "row-reverse",
+            alignItems: "center",
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.1,
+            shadowRadius: 4,
+            elevation: 5,
+            opacity: fadeAnim,
+            zIndex: 1000,
+          }}
+        >
+          <Ionicons
+            name={toastType === "success" ? "checkmark-circle" : "alert-circle"}
+            size={24}
+            color={toastType === "success" ? "#059669" : "#dc2626"}
+          />
+          <Text
+            style={{
+              flex: 1,
+              marginRight: 12,
+              color: toastType === "success" ? "#065f46" : "#991b1b",
+              fontFamily: "Cairo-Bold",
+              textAlign: "right"
+            }}
+          >
+            {toastMessage}
+          </Text>
+        </Animated.View>
+      )}
+    </View>
   );
 }

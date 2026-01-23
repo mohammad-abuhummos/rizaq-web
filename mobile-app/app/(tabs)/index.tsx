@@ -3,11 +3,13 @@ import { FloatingActionButton } from '@/components/ui/home/FloatingActionButton'
 import { HomeTabs } from '@/components/ui/home/HomeTabs';
 import PromoCard from '@/components/ui/home/PromoCard';
 import { SearchBar } from '@/components/ui/home/SearchBar';
+import { SearchResults } from '@/components/ui/home/SearchResults';
 import ServicesCardContainer from '@/components/ui/home/ServicesCardContainer';
 import { useAuthGate } from '@/hooks/useAuthGate';
 import { getCategoryById, listCategories, type CategorySummary, type SubCategory } from '@/services/category';
 import { getAuthToken } from '@/storage/auth-storage';
 import { useFocusEffect } from '@react-navigation/native';
+import { router } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
@@ -45,6 +47,12 @@ const dummyBanners: Banner[] = [
         buttonLabel: 'اطلب الآن',
     },
 ];
+
+const bannerNavigationMap: Record<string, string> = {
+    '1': '/direct',
+    '2': '/auctions',
+    '3': '/tenders',
+};
 
 const getDisplayName = (nameAr?: string | null, nameEn?: string | null, fallback = 'قسم') => {
     const normalizedAr = typeof nameAr === 'string' ? nameAr.trim() : '';
@@ -202,6 +210,10 @@ export default function HomeScreen() {
         setSearchQuery(text);
     };
 
+    const handleCloseSearch = () => {
+        setSearchQuery('');
+    };
+
     const loadCategories = useCallback(async () => {
         setCategoriesLoading(true);
         setCategoriesError(null);
@@ -210,12 +222,8 @@ export default function HomeScreen() {
             const payload = (response as any)?.data ?? response;
             const normalized = Array.isArray(payload) ? payload : [];
             setCategories(normalized);
-            setSelectedCategoryId((current) => {
-                if (current && normalized.some((category) => category.categoryId === current)) {
-                    return current;
-                }
-                return normalized[0]?.categoryId ?? null;
-            });
+            // Default to null (All) instead of first category
+            setSelectedCategoryId(null);
         } catch (error: any) {
             setCategoriesError(error?.message || 'فشل في تحميل الأقسام');
             setCategories([]);
@@ -269,7 +277,7 @@ export default function HomeScreen() {
         };
     }, [selectedCategoryId, subCategoryReloadKey]);
 
-    const handleCategoryPress = (categoryId: number) => {
+    const handleCategoryPress = (categoryId: number | null) => {
         if (categoryId === selectedCategoryId) return;
         setSelectedCategoryId(categoryId);
     };
@@ -281,8 +289,12 @@ export default function HomeScreen() {
     };
 
     const handleBannerPress = (bannerId: string) => {
-        console.log('Banner pressed:', bannerId);
-        // TODO: Navigate to banner details or action
+        const targetRoute = bannerNavigationMap[bannerId];
+        if (!targetRoute) {
+            console.warn('Unhandled banner id:', bannerId);
+            return;
+        }
+        router.push(targetRoute as any);
     };
 
     return (
@@ -302,6 +314,19 @@ export default function HomeScreen() {
                     </View>
                 ) : categories.length > 0 ? (
                     <View style={styles.categoryButtonsContainer}>
+                        {/* "All" Button */}
+                        <Pressable
+                            onPress={() => handleCategoryPress(null)}
+                            style={[
+                                styles.categoryButton,
+                                selectedCategoryId === null && styles.categoryButtonSelected,
+                            ]}
+                            android_ripple={{ color: '#d1fae5' }}>
+                            <Text className={`text-base font-cairo-bold ${selectedCategoryId === null ? 'text-white' : 'text-gray-800'}`}>
+                                الكل
+                            </Text>
+                        </Pressable>
+
                         {categories.slice(0, 2).map((category) => {
                             const isSelected = category.categoryId === selectedCategoryId;
                             const label = getDisplayName(category.nameAr, category.nameEn);
@@ -336,48 +361,6 @@ export default function HomeScreen() {
                     onSearchPress={withAuth(() => console.log('Search button pressed'))}
                 />
 
-                {/* {selectedCategory ? (
-                    <View style={styles.categoryFilterCard}>
-                        <Text className="text-base text-emerald-900 font-cairo-bold">
-                            {`نعرض الآن المحتوى الخاص بـ ${getDisplayName(selectedCategory.nameAr, selectedCategory.nameEn, 'هذا القسم')}`}
-                        </Text>
-                        <Text className="mt-1 text-sm text-gray-600 font-cairo">
-                            المزادات والبيع المباشر ستظهر فقط إذا احتوت أسماؤها على كلمات من هذا القسم.
-                        </Text>
-                        <View
-                            style={[
-                                styles.categoryFilterStatus,
-                                subCategoriesLoading ? { justifyContent: 'flex-start' } : undefined,
-                            ]}>
-                            {subCategoriesLoading ? (
-                                <View className="flex-row gap-2 items-center">
-                                    <ActivityIndicator color="#047857" size="small" />
-                                    <Text className="text-sm text-emerald-700 font-cairo-semibold">
-                                        يتم تحديث الكلمات المفتاحية...
-                                    </Text>
-                                </View>
-                            ) : subCategoriesError ? (
-                                <>
-                                    <Text className="flex-1 text-sm text-red-600 font-cairo-semibold">
-                                        لم نتمكن من جلب أصناف هذا القسم
-                                    </Text>
-                                    <Pressable
-                                        onPress={retrySubCategories}
-                                        className="px-3 py-2 bg-red-50 rounded-full border border-red-500">
-                                        <Text className="text-xs text-red-600 font-cairo-bold">إعادة المزامنة</Text>
-                                    </Pressable>
-                                </>
-                            ) : (
-                                <Text className="text-sm text-emerald-700 font-cairo-semibold">
-                                    {categoryKeywords.length
-                                        ? `${categoryKeywords.length} كلمات مفتاحية مفعّلة`
-                                        : 'جارٍ التصفية باسم القسم'}
-                                </Text>
-                            )}
-                        </View>
-                    </View>
-                ) : null} */}
-
                 {/* Banner Carousel */}
                 <BannerCarousel
                     data={dummyBanners}
@@ -392,7 +375,7 @@ export default function HomeScreen() {
                 />
 
                 {/* Services Section */}
-                <View style={{ paddingHorizontal: 16, marginTop: 16 }}>
+                <View style={{ paddingHorizontal: 16, marginTop: 0, marginBottom: 16 }}>
                     <ServicesCardContainer />
                 </View>
 
@@ -408,6 +391,11 @@ export default function HomeScreen() {
 
             {/* Floating Action Button - Only show when authenticated */}
             {isAuthenticated && <FloatingActionButton />}
+
+            {/* Search Results Overlay */}
+            {searchQuery.trim().length > 0 && (
+                <SearchResults searchQuery={searchQuery} onClose={handleCloseSearch} />
+            )}
         </SafeAreaView>
     );
 }

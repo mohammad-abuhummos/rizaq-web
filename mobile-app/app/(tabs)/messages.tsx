@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatConversationSummary, listUserConversations } from '@/services/chat';
 import { getAuthUser } from '@/storage/auth-storage';
@@ -19,7 +20,7 @@ const CONTEXT_STYLES: Record<string, { label: string; icon: string; color: strin
     direct: { label: 'محادثة مباشرة', icon: 'chatbubble-ellipses-outline', color: '#3B82F6', background: '#EFF6FF' },
     order: { label: 'طلب مباشر', icon: 'cart-outline', color: '#2563EB', background: '#DBEAFE' },
     auction: { label: 'محادثة مزاد', icon: 'hammer-outline', color: '#F59E0B', background: '#FEF3C7' },
-    tender: { label: 'مناقصة', icon: 'document-text-outline', color: '#10B981', background: '#D1FAE5' },
+    tender_offer: { label: 'مناقصة', icon: 'document-text-outline', color: '#10B981', background: '#D1FAE5' },
     logistics: { label: 'خدمات نقل', icon: 'cube-outline', color: '#6366F1', background: '#EEF2FF' },
 };
 
@@ -99,6 +100,7 @@ const formatFullDate = (iso?: string) => {
 };
 
 export default function MessagesScreen() {
+    const insets = useSafeAreaInsets();
     const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -117,7 +119,8 @@ export default function MessagesScreen() {
             const auth = await getAuthUser<{ userId?: number; id?: number; fullName?: string }>();
             const userId = auth?.userId ?? auth?.id;
             if (!userId) {
-                throw new Error('تعذر تحديد هوية المستخدم. يرجى تسجيل الدخول مرة أخرى.');
+                setConversations([]);
+                return;
             }
 
             const res = await listUserConversations(Number(userId));
@@ -181,21 +184,21 @@ export default function MessagesScreen() {
             }
         >
             {/* Header */}
-            <View className="pt-14 pb-6 px-5 bg-white border-b border-gray-100">
+            <View className="px-5 pb-6 bg-white border-b border-gray-100" style={{ paddingTop: insets.top + 20 }}>
                 <Text className="text-2xl font-bold text-center text-gray-900" style={{ fontFamily: 'Cairo-Bold' }}>
                     المحادثات
                 </Text>
-                <Text className="text-sm text-gray-400 text-center mt-1" style={{ fontFamily: 'Cairo-Regular' }}>
+                <Text className="mt-1 text-sm text-center text-gray-400" style={{ fontFamily: 'Cairo-Regular' }}>
                     عرض أحدث المحادثات عبر مختلف الخدمات
                 </Text>
             </View>
 
             {/* Loading State */}
             {loading && (
-                <View className="items-center justify-center px-8 py-20">
+                <View className="justify-center items-center px-8 py-20">
                     <ActivityIndicator size="large" color="#3B82F6" />
                     <Text
-                        className="text-base text-gray-500 text-center mt-4"
+                        className="mt-4 text-base text-center text-gray-500"
                         style={{ fontFamily: 'Cairo-Regular' }}
                     >
                         جاري تحميل المحادثات...
@@ -205,18 +208,18 @@ export default function MessagesScreen() {
 
             {/* Error State */}
             {!loading && error && (
-                <View className="items-center justify-center px-8 py-16">
-                    <View className="w-20 h-20 rounded-full bg-red-50 items-center justify-center mb-4">
+                <View className="justify-center items-center px-8 py-16">
+                    <View className="justify-center items-center mb-4 w-20 h-20 bg-red-50 rounded-full">
                         <Ionicons name="warning-outline" size={40} color="#EF4444" />
                     </View>
-                    <Text className="text-lg text-red-600 text-center" style={{ fontFamily: 'Cairo-Bold' }}>
+                    <Text className="text-lg text-center text-red-600" style={{ fontFamily: 'Cairo-Bold' }}>
                         {error}
                     </Text>
                     <TouchableOpacity
                         onPress={handleRetry}
-                        className="mt-6 px-6 py-3 rounded-full bg-blue-500"
+                        className="px-6 py-3 mt-6 bg-blue-500 rounded-full"
                     >
-                        <Text className="text-white text-sm" style={{ fontFamily: 'Cairo-SemiBold' }}>
+                        <Text className="text-sm text-white" style={{ fontFamily: 'Cairo-SemiBold' }}>
                             إعادة المحاولة
                         </Text>
                     </TouchableOpacity>
@@ -253,17 +256,17 @@ export default function MessagesScreen() {
                                 key={conversation.conversationId}
                                 activeOpacity={0.85}
                                 onPress={() => handleOpenConversation(conversation)}
-                                className="mb-3 p-4 rounded-2xl border border-gray-100 bg-white shadow-sm"
+                                className="p-4 mb-3 bg-white rounded-2xl border border-gray-100 shadow-sm"
                             >
                                 <View className="flex-row items-start">
                                     <View
-                                        className="w-14 h-14 rounded-full items-center justify-center mr-3"
+                                        className="justify-center items-center mr-3 w-14 h-14 rounded-full"
                                         style={{ backgroundColor: context.background }}
                                     >
                                         <Ionicons name={context.icon as any} size={28} color={context.color} />
                                         {unread > 0 && (
-                                            <View className="absolute -top-1 -left-1 w-5 h-5 rounded-full bg-red-500 items-center justify-center">
-                                                <Text className="text-white text-xs" style={{ fontFamily: 'Cairo-Bold' }}>
+                                            <View className="absolute -top-1 -left-1 justify-center items-center w-5 h-5 bg-red-500 rounded-full">
+                                                <Text className="text-xs text-white" style={{ fontFamily: 'Cairo-Bold' }}>
                                                     {unread}
                                                 </Text>
                                             </View>
@@ -271,16 +274,16 @@ export default function MessagesScreen() {
                                     </View>
 
                                     <View className="flex-1">
-                                        <View className="flex-row items-center justify-between">
+                                        <View className="flex-row justify-between items-center">
                                             <Text
-                                                className="text-base text-gray-900 flex-1"
+                                                className="flex-1 text-base text-gray-900"
                                                 style={{ fontFamily: 'Cairo-Bold' }}
                                                 numberOfLines={1}
                                             >
                                                 {context.label}
                                             </Text>
                                             <Text
-                                                className="text-xs text-gray-400 ml-2"
+                                                className="ml-2 text-xs text-gray-400"
                                                 style={{ fontFamily: 'Cairo-Regular' }}
                                             >
                                                 {relativeTime}
@@ -289,7 +292,7 @@ export default function MessagesScreen() {
 
                                         {!!subtitle && (
                                             <Text
-                                                className="text-sm text-gray-500 mt-1"
+                                                className="mt-1 text-sm text-gray-500"
                                                 style={{ fontFamily: 'Cairo-Regular' }}
                                                 numberOfLines={1}
                                             >
@@ -298,14 +301,14 @@ export default function MessagesScreen() {
                                         )}
 
                                         <Text
-                                            className="text-sm text-gray-700 mt-3"
+                                            className="mt-3 text-sm text-gray-700"
                                             style={{ fontFamily: 'Cairo-Regular' }}
                                             numberOfLines={2}
                                         >
                                             {preview}
                                         </Text>
 
-                                        <View className="flex-row items-center justify-between mt-3">
+                                        <View className="flex-row justify-between items-center mt-3">
                                             <Text
                                                 className="text-xs text-gray-400"
                                                 style={{ fontFamily: 'Cairo-Regular' }}
@@ -342,23 +345,23 @@ export default function MessagesScreen() {
 
             {/* Empty State */}
             {!loading && !error && sortedConversations.length === 0 && (
-                <View className="items-center justify-center px-8 py-20">
-                    <View className="mb-6 w-28 h-28 rounded-full bg-gray-50 items-center justify-center">
-                        <View className="w-20 h-20 rounded-full bg-gray-100 items-center justify-center">
+                <View className="justify-center items-center px-8 py-20">
+                    <View className="justify-center items-center mb-6 w-28 h-28 bg-gray-50 rounded-full">
+                        <View className="justify-center items-center w-20 h-20 bg-gray-100 rounded-full">
                             <Ionicons name="chatbubbles-outline" size={48} color="#9CA3AF" />
                         </View>
                     </View>
-                    <Text className="text-xl text-gray-900 text-center mb-2" style={{ fontFamily: 'Cairo-Bold' }}>
+                    <Text className="mb-2 text-xl text-center text-gray-900" style={{ fontFamily: 'Cairo-Bold' }}>
                         لا توجد محادثات بعد
                     </Text>
                     <Text
-                        className="text-base text-gray-500 text-center leading-6"
+                        className="text-base leading-6 text-center text-gray-500"
                         style={{ fontFamily: 'Cairo-Regular' }}
                     >
                         عندما تبدأ تواصلك مع المشترين أو البائعين ستظهر محادثاتك هنا.
                     </Text>
                     <Text
-                        className="text-sm text-gray-400 text-center leading-5 mt-3"
+                        className="mt-3 text-sm leading-5 text-center text-gray-400"
                         style={{ fontFamily: 'Cairo-Regular' }}
                     >
                         يمكنك فتح محادثة جديدة من صفحات الطلبات أو المزادات.

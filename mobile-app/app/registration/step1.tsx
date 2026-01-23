@@ -3,8 +3,8 @@ import { getAuthToken } from '@/storage/auth-storage';
 import { getRegistrationId } from '@/storage/registration-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const COUNTRIES = [
     { code: '+963', name: 'سوريا', flag: '🇸🇾', nameEn: 'Syria' },
@@ -36,10 +36,28 @@ export default function Step1Screen() {
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [selectedCountry, setSelectedCountry] = useState(COUNTRIES[0]);
     const [showCountryPicker, setShowCountryPicker] = useState(false);
+    const [keyboardVisible, setKeyboardVisible] = useState(false);
+    const scrollViewRef = useRef<ScrollView>(null);
+    const passwordInputY = useRef<number>(0);
+    const confirmPasswordInputY = useRef<number>(0);
 
     useEffect(() => {
         getRegistrationId().then(setRegistrationId);
         getAuthToken().then((t) => setAlreadyLoggedIn(!!t));
+    }, []);
+
+    useEffect(() => {
+        const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+            setKeyboardVisible(true);
+        });
+        const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+            setKeyboardVisible(false);
+        });
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
     }, []);
 
     const onSubmit = async () => {
@@ -83,23 +101,23 @@ export default function Step1Screen() {
         return (
             <>
                 <Stack.Screen options={{ headerShown: false }} />
-                <View className="flex-1 bg-white items-center justify-center p-6">
-                    <Text className="text-xl mb-6 text-center" style={{ fontFamily: 'Cairo-SemiBold' }}>
+                <View className="flex-1 justify-center items-center p-6 bg-white">
+                    <Text className="mb-6 text-xl text-center" style={{ fontFamily: 'Cairo-SemiBold' }}>
                         أنت مسجل دخول بالفعل
                     </Text>
                     <TouchableOpacity
-                        className="bg-green-700 py-4 px-8 rounded-xl mb-4"
+                        className="px-8 py-4 mb-4 bg-green-700 rounded-xl"
                         onPress={() => router.replace('/(tabs)')}
                     >
-                        <Text className="text-white text-center text-lg" style={{ fontFamily: 'Cairo-SemiBold' }}>
+                        <Text className="text-lg text-center text-white" style={{ fontFamily: 'Cairo-SemiBold' }}>
                             الذهاب للرئيسية
                         </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                        className="border-2 border-green-700 py-4 px-8 rounded-xl"
+                        className="px-8 py-4 rounded-xl border-2 border-green-700"
                         onPress={() => router.replace('/logout')}
                     >
-                        <Text className="text-green-700 text-center text-lg" style={{ fontFamily: 'Cairo-SemiBold' }}>
+                        <Text className="text-lg text-center text-green-700" style={{ fontFamily: 'Cairo-SemiBold' }}>
                             تسجيل الخروج
                         </Text>
                     </TouchableOpacity>
@@ -113,13 +131,23 @@ export default function Step1Screen() {
             <Stack.Screen options={{ headerShown: false }} />
             <KeyboardAvoidingView
                 className="flex-1 bg-white"
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
             >
-                <ScrollView className="flex-1 " contentContainerStyle={{ padding: 24 }}>
+                <ScrollView
+                    ref={scrollViewRef}
+                    className="flex-1"
+                    contentContainerStyle={{
+                        padding: 24,
+                        paddingBottom: keyboardVisible ? 300 : 24
+                    }}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
+                >
                     {/* Header */}
-                    <View className="flex-row-reverse items-center justify-end mb-8 mt-12">
+                    <View className="flex-row-reverse justify-end items-center mt-12 mb-8">
                         <Text
-                            className="text-2xl font-bold text-gray-900 text-left"
+                            className="text-2xl font-bold text-left text-gray-900"
                             style={{ fontFamily: 'Cairo-Bold' }}
                         >
                             تسجيل حساب جديد
@@ -131,7 +159,7 @@ export default function Step1Screen() {
 
                     {/* Full Name Input */}
                     <View className="mb-6">
-                        <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                        <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                             الاسم
                             <Text className="text-red-500">*</Text>
                         </Text>
@@ -141,7 +169,7 @@ export default function Step1Screen() {
                             value={fullName}
                             onChangeText={setFullName}
                             autoCapitalize="words"
-                            className="border border-gray-300 rounded-lg px-4 py-4  text-base bg-white"
+                            className="px-4 py-4 text-base bg-white rounded-lg border border-gray-300"
                             style={{ fontFamily: 'Cairo-Regular' }}
                             textAlign="right"
                         />
@@ -149,7 +177,7 @@ export default function Step1Screen() {
 
                     {/* Email Input */}
                     <View className="mb-6">
-                        <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                        <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                             البريد الالكتروني
                             <Text className="text-red-500">*</Text>
                         </Text>
@@ -160,7 +188,7 @@ export default function Step1Screen() {
                             onChangeText={setEmail}
                             keyboardType="email-address"
                             autoCapitalize="none"
-                            className="border border-gray-300 rounded-lg px-4 py-4  text-base bg-white"
+                            className="px-4 py-4 text-base bg-white rounded-lg border border-gray-300"
                             style={{ fontFamily: 'Cairo-Regular' }}
                             textAlign="right"
                         />
@@ -168,11 +196,11 @@ export default function Step1Screen() {
 
                     {/* Phone Input with Country Code */}
                     <View className="mb-6">
-                        <Text className="text-base mb-2 text-left " style={{ fontFamily: 'Cairo-Regular' }}>
+                        <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                             رقم الهاتف
                             <Text className="text-red-500">*</Text>
                         </Text>
-                        <View className="flex-row-reverse border border-gray-300 rounded-lg bg-white">
+                        <View className="flex-row-reverse bg-white rounded-lg border border-gray-300">
                             <TextInput
                                 placeholder="08 88xx xxx"
                                 placeholderTextColor="#D1D5DB"
@@ -186,10 +214,10 @@ export default function Step1Screen() {
                                 textAlign="right"
                             />
                             <TouchableOpacity
-                                className="border-l border-gray-300 px-4 py-4 flex-row items-center"
+                                className="flex-row items-center px-4 py-4 border-l border-gray-300"
                                 onPress={() => setShowCountryPicker(true)}
                             >
-                                <Text className="text-base mr-2" style={{ fontFamily: 'Cairo-Regular' }}>
+                                <Text className="mr-2 text-base" style={{ fontFamily: 'Cairo-Regular' }}>
                                     {selectedCountry.code}
                                 </Text>
                                 <Text className="text-2xl">{selectedCountry.flag}</Text>
@@ -214,7 +242,7 @@ export default function Step1Screen() {
                                 <TouchableOpacity activeOpacity={1} onPress={(e) => e.stopPropagation()}>
                                     <View className="bg-white rounded-t-3xl">
                                         {/* Modal Header */}
-                                        <View className="flex-row-reverse items-center justify-between p-6 border-b border-gray-200">
+                                        <View className="flex-row-reverse justify-between items-center p-6 border-b border-gray-200">
                                             <Text
                                                 className="text-xl font-bold"
                                                 style={{ fontFamily: 'Cairo-Bold' }}
@@ -231,14 +259,14 @@ export default function Step1Screen() {
                                             {COUNTRIES.map((country) => (
                                                 <TouchableOpacity
                                                     key={country.code}
-                                                    className="flex-row-reverse items-center justify-between px-6 py-4 border-b border-gray-100"
+                                                    className="flex-row-reverse justify-between items-center px-6 py-4 border-b border-gray-100"
                                                     onPress={() => {
                                                         setSelectedCountry(country);
                                                         setShowCountryPicker(false);
                                                     }}
                                                 >
                                                     <View className="flex-row-reverse items-center">
-                                                        <Text className="text-2xl ml-3">{country.flag}</Text>
+                                                        <Text className="ml-3 text-2xl">{country.flag}</Text>
                                                         <Text
                                                             className="text-base"
                                                             style={{ fontFamily: 'Cairo-Regular' }}
@@ -265,8 +293,13 @@ export default function Step1Screen() {
                     </Modal>
 
                     {/* Password Input */}
-                    <View className="mb-6">
-                        <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                    <View
+                        className="mb-6"
+                        onLayout={(event) => {
+                            passwordInputY.current = event.nativeEvent.layout.y;
+                        }}
+                    >
+                        <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                             كلمة المرور
                             <Text className="text-red-500">*</Text>
                         </Text>
@@ -277,13 +310,21 @@ export default function Step1Screen() {
                                 secureTextEntry={!showPassword}
                                 value={password}
                                 onChangeText={setPassword}
-                                className="border border-gray-300 rounded-lg px-4 py-4 pr-12  text-base bg-white"
+                                onFocus={() => {
+                                    setTimeout(() => {
+                                        scrollViewRef.current?.scrollTo({
+                                            y: Math.max(0, passwordInputY.current - 150),
+                                            animated: true,
+                                        });
+                                    }, 300);
+                                }}
+                                className="px-4 py-4 pr-12 text-base text-black bg-white rounded-lg border border-gray-300"
                                 style={{ fontFamily: 'Cairo-Regular' }}
                                 textAlign="right"
                             />
                             <TouchableOpacity
                                 onPress={() => setShowPassword(!showPassword)}
-                                className="absolute right-4 top-4"
+                                className="absolute top-4 right-4"
                             >
                                 <Ionicons
                                     name={showPassword ? "eye-off-outline" : "eye-outline"}
@@ -295,8 +336,13 @@ export default function Step1Screen() {
                     </View>
 
                     {/* Confirm Password Input */}
-                    <View className="mb-8">
-                        <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                    <View
+                        className="mb-8"
+                        onLayout={(event) => {
+                            confirmPasswordInputY.current = event.nativeEvent.layout.y;
+                        }}
+                    >
+                        <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                             تأكيد كلمة المرور
                             <Text className="text-red-500">*</Text>
                         </Text>
@@ -307,13 +353,21 @@ export default function Step1Screen() {
                                 secureTextEntry={!showConfirmPassword}
                                 value={confirmPassword}
                                 onChangeText={setConfirmPassword}
-                                className="border border-gray-300 rounded-lg px-4 py-4 pr-12  text-base bg-white"
+                                onFocus={() => {
+                                    setTimeout(() => {
+                                        scrollViewRef.current?.scrollTo({
+                                            y: Math.max(0, confirmPasswordInputY.current - 150),
+                                            animated: true,
+                                        });
+                                    }, 300);
+                                }}
+                                className="px-4 py-4 pr-12 text-base text-black bg-white rounded-lg border border-gray-300"
                                 style={{ fontFamily: 'Cairo-Regular' }}
                                 textAlign="right"
                             />
                             <TouchableOpacity
                                 onPress={() => setShowConfirmPassword(!showConfirmPassword)}
-                                className="absolute right-4 top-4"
+                                className="absolute top-4 right-4"
                             >
                                 <Ionicons
                                     name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
@@ -331,7 +385,7 @@ export default function Step1Screen() {
                         disabled={submitting}
                     >
                         <Text
-                            className="text-white text-center text-lg font-bold"
+                            className="text-lg font-bold text-center text-white"
                             style={{ fontFamily: 'Cairo-SemiBold' }}
                         >
                             {submitting ? 'جاري الإرسال...' : 'التالي'}

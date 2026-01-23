@@ -39,6 +39,10 @@ export interface OpenAuction {
     currentPrice: number | null;
     cropId: number;
     /**
+     * Main product image from the backend
+     */
+    productMainImage?: string | null;
+    /**
      * Optional images linked directly to the auction (if the API exposes them).
      */
     imageUrls?: string[] | null;
@@ -47,6 +51,12 @@ export interface OpenAuction {
      * (The API returns `images: string[]` in the payload.)
      */
     images?: string[] | null;
+    
+    // Additional fields for list view
+    cropName?: string;
+    quantity?: number;
+    unit?: string; // e.g. 'kg', 'ton'
+    bidCount?: number;
 }
 
 export interface AuctionDetail {
@@ -60,7 +70,12 @@ export interface AuctionDetail {
     startingPrice: number;
     minIncrement: number;
     currentPrice: number;
+    maxPrice: number;
     cropId: number;
+    /**
+     * Main product image from the backend
+     */
+    productMainImage?: string | null;
     /**
      * Optional images linked directly to the auction (if the API exposes them).
      */

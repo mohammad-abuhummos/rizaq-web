@@ -1,4 +1,4 @@
-import type { Auction, AuctionDetail, CreateAuctionDto, OpenAuction, UpdateAuctionDto } from '../types/auction';
+import type { Auction, AuctionDetail, BidWithAuctionDetailsDto, CreateAuctionDto, OpenAuction, UpdateAuctionDto } from '../types/auction';
 import { http } from '../utils/http';
 
 export async function createAuction(createdByUserId: number, dto: CreateAuctionDto) {
@@ -14,7 +14,9 @@ export async function getOpenAuctions(page?: number, pageSize?: number) {
     if (pageSize !== undefined) params.append('pageSize', pageSize.toString());
     
     const query = params.toString() ? `?${params.toString()}` : '';
-    return http.get<OpenAuction[]>(`/api/auctions/open${query}`);
+    const response = await http.get<OpenAuction[]>(`/api/auctions/open${query}`);
+    console.log("🔍 Open Auctions Response:", response);
+    return response;
 }
 
 export async function getOpenAuctionsPaginated(page: number = 1, pageSize: number = 9) {
@@ -56,5 +58,10 @@ export async function updateAuction(auctionId: number, dto: UpdateAuctionDto) {
 export async function listBidsByAuctionId(auctionId: number) {
   console.log("📤 Fetching bids for auction:", auctionId);
   return http.get<any[]>(`/api/auctions/bids/${auctionId}`);
+}
+
+// Get all bids by a user with full auction details
+export async function getBidsByUser(userId: number) {
+  return http.get<BidWithAuctionDetailsDto[]>(`/api/auctions/bids/by-user/${userId}`);
 }
 

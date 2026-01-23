@@ -16,8 +16,10 @@ export default function DirectListingsScreen() {
         setError(null);
         try {
             const res = await listDirectListings();
-            const data = (res as any)?.data ?? res;
-            setListings(data || []);
+            // Handle new API response structure: { success: true, data: { items: [...] } }
+            const data = (res as any)?.data;
+            const items = data?.items ?? (Array.isArray(data) ? data : []);
+            setListings(Array.isArray(items) ? items : []);
         } catch (e: any) {
             setError(e?.message || 'فشل في تحميل القوائم');
         } finally {

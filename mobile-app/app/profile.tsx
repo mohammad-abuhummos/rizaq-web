@@ -68,10 +68,12 @@ export default function ProfileScreen() {
             ]);
             const a = (auctionsRes as any)?.data ?? auctionsRes;
             const t = (tendersRes as any)?.data ?? tendersRes;
-            const l = (listingsRes as any)?.data ?? listingsRes;
+            const lRaw = (listingsRes as any)?.data ?? listingsRes;
             setMyAuctions(Array.isArray(a) ? a : []);
             setMyTenders(Array.isArray(t) ? t : []);
-            const filtered = (Array.isArray(l) ? l : []).filter((x: any) => String(x?.sellerUserId || '') === String(userId));
+            // Handle new API response structure: { success: true, data: { items: [...] } }
+            const lItems = lRaw?.items ?? (Array.isArray(lRaw) ? lRaw : []);
+            const filtered = (Array.isArray(lItems) ? lItems : []).filter((x: any) => String(x?.sellerUserId || '') === String(userId));
             setMyListings(filtered);
             if (target) setActiveTab(target);
         } catch (e: any) {

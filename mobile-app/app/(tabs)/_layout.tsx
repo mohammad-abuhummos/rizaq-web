@@ -1,7 +1,10 @@
 import { HapticTab } from '@/components/haptic-tab';
+import { useUserPermissions } from '@/hooks/useUserPermissions';
+import { getUnreadCount } from '@/services/notificationService';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
-import React from 'react';
+import { Truck } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import "../global.css";
@@ -9,6 +12,23 @@ import "../global.css";
 export default function TabLayout() {
   // const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { roleId } = useUserPermissions();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    const fetchCount = async () => {
+      try {
+        const count = await getUnreadCount();
+        setUnreadCount(count);
+      } catch {
+        // console.error(e);
+      }
+    };
+
+    fetchCount();
+    const interval = setInterval(fetchCount, 10000);
+    return () => clearInterval(interval);
+  }, []);
 
   // useEffect(() => {
   //   const delay = Math.random() * 1000 + 3000;
@@ -28,7 +48,6 @@ export default function TabLayout() {
         tabBarButton: HapticTab,
         tabBarHideOnKeyboard: true,
         lazy: true,
-        detachInactiveScreens: true,
         tabBarStyle: {
           backgroundColor: 'white',
           borderTopWidth: 1,
@@ -59,22 +78,26 @@ export default function TabLayout() {
             <View style={{ position: 'relative' }}>
               <Ionicons name="notifications" size={24} color={color} />
               {/* Notification badge */}
-              <View
-                style={{
-                  position: 'absolute',
-                  top: -5,
-                  right: -10,
-                  backgroundColor: '#ef4444',
-                  borderRadius: 10,
-                  minWidth: 18,
-                  height: 18,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  paddingHorizontal: 4,
-                }}
-              >
-                <Text style={{ color: 'white', fontSize: 10, fontFamily: 'Cairo-Bold' }}>0</Text>
-              </View>
+              {unreadCount > 0 && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: -5,
+                    right: -10,
+                    backgroundColor: '#ef4444',
+                    borderRadius: 10,
+                    minWidth: 18,
+                    height: 18,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    paddingHorizontal: 4,
+                  }}
+                >
+                  <Text style={{ color: 'white', fontSize: 10, fontFamily: 'Cairo-Bold' }}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </Text>
+                </View>
+              )}
             </View>
           ),
         }}
@@ -91,6 +114,14 @@ export default function TabLayout() {
         options={{
           title: 'المحادثات',
           tabBarIcon: ({ color }) => <Ionicons name="chatbubbles" size={24} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="transport-requests"
+        options={{
+          title: 'طلبات النقل',
+          tabBarIcon: ({ color }) => <Truck size={24} color={color} />,
+          href: roleId === 3 ? '/transport-requests' : null,
         }}
       />
       <Tabs.Screen

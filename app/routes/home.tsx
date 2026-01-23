@@ -1,6 +1,6 @@
 import type { Route } from "./+types/home";
 import { useState, useCallback } from "react";
-import { Header } from "../components/Header";
+import { PageLayout } from "../components/PageLayout";
 import { BannerCarousel, type Banner } from "../components/home/BannerCarousel";
 import { SearchBar } from "../components/home/SearchBar";
 import { CategoryButtons } from "../components/home/CategoryButtons";
@@ -82,18 +82,12 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20 md:pb-0">
-      <Header />
-      
+    <>
       {/* Notification Permission Prompt */}
       <NotificationPermissionPrompt trigger="home" />
 
-      {/* Main Layout with Sidebar */}
-      <div className="w-full px-4 py-6 overflow-hidden">
-        <div className="flex flex-col lg:flex-row gap-6">
-
-          {/* Main Content Area */}
-          <div className="flex-1 min-w-0 space-y-6 order-2 lg:order-1">
+      <PageLayout>
+        <div className="space-y-6">
 
             {/* Categories - Mobile and Tablet */}
             <div className="lg:hidden overflow-x-auto">
@@ -185,94 +179,10 @@ export default function Home() {
               <ServicesCardContainer />
             </div>
 
-            {/* Promo Card */}
-            <PromoCard />
-          </div>
-
-          {/* Sticky Sidebar - Right Side */}
-          <div className="w-full lg:w-80 lg:flex-shrink-0 order-1 lg:order-2">
-            <div className="lg:sticky lg:top-6 space-y-4 w-full">
-
-              {/* Modern Search & Filter Card */}
-              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-
-                {/* Header */}
-                <div className="bg-gradient-to-r from-green-50 to-emerald-50 px-6 py-4 border-b border-gray-100">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-green-600 rounded-xl flex items-center justify-center">
-                      <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                      </svg>
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-gray-900">البحث والتصفية</h3>
-                      <p className="text-xs text-gray-600">ابحث عن ما تريد</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Search Section */}
-                <div className="px-4 pt-4 pb-2">
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    البحث عن المنتجات
-                  </label>
-                </div>
-                <div className="pb-4 mx-0">
-                  <SearchBar
-                    onSearch={handleSearch}
-                    placeholder="ابحث عن الصنف..."
-                    onSearchPress={() => console.log("Search button pressed")}
-                  />
-                </div>
-
-                {/* Footer with Quick Stats */}
-                <div className="bg-gray-50 px-4 py-3 border-t border-gray-100">
-                  <div className="flex items-center justify-between text-xs text-gray-600">
-                    <span className="flex items-center gap-1">
-                      <svg className="w-4 h-4 text-green-600" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                      </svg>
-                      تحديث مباشر
-                    </span>
-                    <span className="font-semibold text-gray-700">555+ عرض متاح</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Actions Card */}
-              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
-                <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
-                  <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  إجراءات سريعة
-                </h3>
-                <div className="space-y-2">
-                  <button className="w-full px-4 py-2.5 bg-green-50 hover:bg-green-100 text-green-700 rounded-xl text-sm font-semibold transition-colors flex items-center justify-between">
-                    <span>إنشاء مزاد جديد</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                    </svg>
-                  </button>
-                  <button className="w-full px-4 py-2.5 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-xl text-sm font-semibold transition-colors flex items-center justify-between">
-                    <span>إضافة مناقصة</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                    </svg>
-                  </button>
-                  <button className="w-full px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-sm font-semibold transition-colors flex items-center justify-between">
-                    <span>بيع مباشر</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
+          {/* Promo Card */}
+          <PromoCard />
         </div>
-      </div>
-    </div>
+      </PageLayout>
+    </>
   );
 }

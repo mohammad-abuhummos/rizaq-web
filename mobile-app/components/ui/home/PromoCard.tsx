@@ -9,8 +9,14 @@ export default function PromoCard() {
     const titleLg = Math.round(Math.min(Math.max(screenWidth * 0.058, 16), 24));
     const titleMd = Math.round(Math.min(Math.max(screenWidth * 0.05, 14), 20));
     const { navigateGuarded } = useAuthGate();
+    const goToMarketplace = navigateGuarded('/sell-products');
     return (
-        <View className="overflow-hidden relative mx-4 mb-6 rounded-2xl" style={{ height: cardHeight }}>
+        <TouchableOpacity
+            activeOpacity={0.92}
+            onPress={goToMarketplace}
+            className="overflow-hidden relative mx-4 mb-6 rounded-2xl"
+            style={{ height: cardHeight }}
+        >
             <Image
                 source={{
                     uri: "https://images.pexels.com/photos/1435904/pexels-photo-1435904.jpeg?auto=compress&cs=tinysrgb&w=800",
@@ -21,7 +27,7 @@ export default function PromoCard() {
             <View className="absolute top-0 right-0 bottom-0 left-0 flex-row items-center p-4 bg-black/50">
                 {/* Left side - Button */}
                 <View className="justify-start items-start" style={{ flex: 0.42 }}>
-                    <TouchableOpacity onPress={navigateGuarded('/direct/new')} className="bg-green-700 px-5 py-2.5 rounded-lg">
+                    <TouchableOpacity onPress={goToMarketplace} className="bg-green-700 px-5 py-2.5 rounded-lg">
                         <Text className="text-xs text-white font-cairo-bold">
                             اعرض منتجات ايضا
                         </Text>
@@ -62,7 +68,7 @@ export default function PromoCard() {
                     </Text>
                 </View>
             </View>
-        </View>
+        </TouchableOpacity>
     );
 }
 

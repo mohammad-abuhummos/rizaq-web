@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { Header } from '~/components/Header';
+import { PageLayout } from '~/components/PageLayout';
 import { listOpenTenders } from '~/lib/services/tender';
 import type { Tender } from '~/lib/types/tender';
 import { EmptyPlaceholder } from '~/components/home/EmptyPlaceholder';
@@ -26,19 +26,16 @@ export default function TendersIndex() {
 
   if (loading) {
      return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
+      <PageLayout>
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
         </div>
-      </div>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      <Header />
-      <div className="max-w-7xl mx-auto px-4 py-8">
+    <PageLayout>
         <div className="flex justify-between items-center mb-8">
             <h1 className="text-3xl font-bold text-gray-900">المناقصات المفتوحة</h1>
             <Link to="/tenders/new" className="px-4 py-2 bg-green-600 text-white rounded-lg font-bold hover:bg-green-700 transition-colors shadow-md flex items-center gap-2">
@@ -88,8 +85,7 @@ export default function TendersIndex() {
                  ))}
             </div>
         )}
-      </div>
-    </div>
+    </PageLayout>
   );
 }
 

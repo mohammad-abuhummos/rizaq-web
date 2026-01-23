@@ -10,9 +10,10 @@ import {
 } from "@/storage/registration-storage";
 import type { UserRole } from "@/types/registration";
 import { Ionicons } from "@expo/vector-icons";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
 import { router, Stack } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,14 +21,13 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
-  Pressable
 } from "react-native";
-import DateTimePicker from '@react-native-community/datetimepicker';
 
 type DocTypeDef = {
   id: number;
@@ -79,10 +79,12 @@ const roleDocMap: Record<UserRole, DocTypeDef[]> = {
 export default function DocumentsScreen() {
   const [registrationId, setRegistrationId] = useState<string | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
-  const [selectedDocType, setSelectedDocType] = useState<DocTypeDef | null>(
-    null
-  );
-  const [showDocTypePicker, setShowDocTypePicker] = useState(false);
+
+  // Upload Modal State
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [activeDocType, setActiveDocType] = useState<DocTypeDef | null>(null);
+
+  // Form State
   const [numberText, setNumberText] = useState("");
   const [issuedBy, setIssuedBy] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
@@ -91,26 +93,52 @@ export default function DocumentsScreen() {
     name: string;
     type: string;
   } | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [documents, setDocuments] = useState<any[]>([]);
-  const [UploadDOC, setUploadDOC] = useState(false);
-  const [showPicker, setShowPicker] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   useEffect(() => {
     getRegistrationId().then(setRegistrationId);
     getSelectedRole().then(setRole);
   }, []);
 
-  useEffect(() => {
+  const fetchDocuments = useCallback(async () => {
     if (!registrationId) return;
-    listRegistrationDocuments(registrationId)
-      .then((res) => {
-        if (res?.success && Array.isArray(res.data)) setDocuments(res.data);
-      })
-      .catch(() => {});
+    try {
+      const res = await listRegistrationDocuments(registrationId);
+      if (res?.success && Array.isArray(res.data)) {
+        setDocuments(res.data);
+      }
+    } catch { }
   }, [registrationId]);
 
+  useEffect(() => {
+    if (!registrationId) return;
+    fetchDocuments();
+  }, [registrationId, fetchDocuments]);
+
   const docsForRole = useMemo(() => (role ? roleDocMap[role] : []), [role]);
+
+  // Create a map of uploaded docTypes for easy lookup
+  const uploadedDocsMap = useMemo(() => {
+    const map = new Map<number, any>();
+    documents.forEach((doc) => {
+      if (doc.docType) {
+        map.set(doc.docType, doc);
+      }
+    });
+    return map;
+  }, [documents]);
+
+  const initiateUpload = (docType: DocTypeDef) => {
+    setActiveDocType(docType);
+    setNumberText("");
+    setIssuedBy("");
+    setExpiryDate("");
+    setFile(null);
+    setShowUploadModal(true);
+  };
 
   const pickImage = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -140,8 +168,8 @@ export default function DocumentsScreen() {
   };
 
   const onUpload = async () => {
-    if (!registrationId || !selectedDocType || !file) {
-      Alert.alert("خطأ", "الرجاء اختيار نوع المستند ورفع ملف");
+    if (!registrationId || !activeDocType || !file) {
+      Alert.alert("خطأ", "الرجاء رفع ملف");
       return;
     }
 
@@ -149,52 +177,69 @@ export default function DocumentsScreen() {
       Alert.alert("خطأ", "الرجاء إدخال تاريخ الانتهاء");
       return;
     }
+
     setLoading(true);
     try {
       const res = await uploadRegistrationDocument({
         registrationId,
-        docType: selectedDocType.id,
+        docType: activeDocType.id,
         number: numberText || undefined,
         issuedBy: issuedBy || undefined,
         expiryDate: expiryDate || undefined,
         file,
       });
       if (res.success) {
-        setNumberText("");
-        setIssuedBy("");
-        setExpiryDate("");
-        setFile(null);
-        setSelectedDocType(null);
-        const list = await listRegistrationDocuments(registrationId);
-        if (list.success && Array.isArray(list.data)) setDocuments(list.data);
         Alert.alert("تم الرفع", "تم رفع المستند بنجاح");
+        setShowUploadModal(false);
+        fetchDocuments();
       }
-    } catch (e: any) {
+    } catch {
       Alert.alert("خطأ", "فشل رفع المستند");
     } finally {
       setLoading(false);
-      setUploadDOC(true);
     }
   };
 
-  const onChangeDate = (event: any, selectedDate?: Date) => {
-    setShowPicker(false);
-    if (selectedDate) {
-      const formatted = selectedDate.toISOString().split("T")[0]; // YYYY-MM-DD
-      setExpiryDate(formatted);
-    }
-  };
   const onDelete = async (id: number) => {
     if (!registrationId) return;
-    try {
-      await deleteRegistrationDocument(registrationId, id);
-      const list = await listRegistrationDocuments(registrationId);
-      if (list.success && Array.isArray(list.data)) setDocuments(list.data);
-    } catch {}
+    Alert.alert(
+      "تأكيد الحذف",
+      "هل أنت متأكد من حذف هذا المستند؟",
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "حذف",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteRegistrationDocument(registrationId, id);
+              fetchDocuments();
+            } catch { }
+          }
+        }
+      ]
+    );
+  };
+
+  const onChangeDate = (event: any, selectedDate?: Date) => {
+    setShowDatePicker(false);
+    if (selectedDate) {
+      const formatted = selectedDate.toISOString().split("T")[0];
+      setExpiryDate(formatted);
+    }
   };
 
   const onComplete = async () => {
     if (!registrationId) return;
+
+    // Check mandatory docs
+    const missingMandatory = docsForRole.filter(doc => !doc.optional && !uploadedDocsMap.has(doc.id));
+
+    if (missingMandatory.length > 0) {
+      Alert.alert("تنبيه", "الرجاء رفع جميع المستندات المطلوبة");
+      return;
+    }
+
     try {
       await completeRegistrationStep4(registrationId);
       router.replace("/registration/payout");
@@ -204,23 +249,22 @@ export default function DocumentsScreen() {
   };
 
   const onSkip = () => {
+    // Check if mandatory docs are missing before allowing skip? 
+    // Usually "Skip" implies skipping optional steps, but if there are mandatory ones...
+    // The original code allowed skip regardless? No, original code had an "UploadDOC" check on "Next".
+    // "Skip" button calls router.replace directly.
+    // I'll assume Skip is only allowed if no mandatory docs are missing, OR if the business logic allows it.
+    // Given the context, "Skip" usually means "Do this later". 
+    // But wait, the original "Next" button logic was: if UploadDOC (something uploaded), call API. If not, Alert.
+    // The "Skip" button was separate. I'll keep "Skip" as is (maybe for purely optional flows).
     router.replace("/registration/payout");
   };
 
   if (!role) {
     return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View className="flex-1 bg-white items-center justify-center">
-          <ActivityIndicator size="large" color="#065f46" />
-          <Text
-            className="mt-4 text-gray-600 text-lg"
-            style={{ fontFamily: "Cairo-Regular" }}
-          >
-            جاري التحميل...
-          </Text>
-        </View>
-      </>
+      <View className="flex-1 justify-center items-center bg-white">
+        <ActivityIndicator size="large" color="#065f46" />
+      </View>
     );
   }
 
@@ -231,396 +275,259 @@ export default function DocumentsScreen() {
         className="flex-1 bg-white"
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <ScrollView className="flex-1" contentContainerStyle={{ padding: 24 }}>
+        <View className="flex-1">
           {/* Header */}
-          <View className="flex-row-reverse items-center justify-end mb-8 mt-12">
-            <Text
-              className="text-2xl font-bold text-gray-900 text-left"
-              style={{ fontFamily: "Cairo-Bold" }}
-            >
-              المستندات الشخصية
-            </Text>
-            <TouchableOpacity onPress={() => router.back()} className="mr-2">
-              <Ionicons name="arrow-forward" size={24} color="#000" />
-            </TouchableOpacity>
+          <View className="px-6 pt-12 pb-4 bg-white border-b border-gray-100">
+            <View className="flex-row-reverse justify-between items-center">
+              <TouchableOpacity onPress={() => router.back()}>
+                <Ionicons name="arrow-forward" size={24} color="#000" />
+              </TouchableOpacity>
+              <Text
+                className="text-xl font-bold text-gray-900"
+                style={{ fontFamily: "Cairo-Bold" }}
+              >
+                المستندات المطلوبة
+              </Text>
+              <View style={{ width: 24 }} />
+            </View>
           </View>
 
-          {/* Document Type Picker */}
-          <View className="mb-6">
+          <ScrollView className="flex-1" contentContainerStyle={{ padding: 24 }}>
             <Text
-              className="text-base mb-2 text-left"
+              className="mb-6 text-right text-gray-600"
               style={{ fontFamily: "Cairo-Regular" }}
             >
-              نوع المستند
+              الرجاء رفع المستندات التالية لإكمال عملية التسجيل
             </Text>
-            <TouchableOpacity
-              className="border border-gray-300 rounded-lg px-4 py-4 bg-white flex-row-reverse items-center justify-between"
-              onPress={() => setShowDocTypePicker(true)}
-            >
-              <Text
-                className="text-base"
-                style={{
-                  fontFamily: "Cairo-Regular",
-                  color: selectedDocType ? "#000" : "#D1D5DB",
-                }}
-              >
-                {selectedDocType
-                  ? selectedDocType.labelAr
-                  : "نوع المستند المرفق"}
-              </Text>
-              <Ionicons name="chevron-down" size={20} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
 
-          {/* Document Type Picker Modal */}
-          <Modal
-            visible={showDocTypePicker}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setShowDocTypePicker(false)}
-          >
-            <TouchableOpacity
-              className="flex-1 bg-black/50"
-              activeOpacity={1}
-              onPress={() => setShowDocTypePicker(false)}
-            >
-              <View className="flex-1 justify-end">
-                <TouchableOpacity
-                  activeOpacity={1}
-                  onPress={(e) => e.stopPropagation()}
-                >
-                  <View className="bg-white rounded-t-3xl">
-                    <View className="flex-row-reverse items-center justify-between p-6 border-b border-gray-200">
-                      <Text
-                        className="text-xl font-bold"
-                        style={{ fontFamily: "Cairo-Bold" }}
-                      >
-                        اختر نوع المستند
-                      </Text>
-                      <TouchableOpacity
-                        onPress={() => setShowDocTypePicker(false)}
-                      >
-                        <Ionicons name="close" size={28} color="#000" />
-                      </TouchableOpacity>
-                    </View>
-                    <ScrollView className="max-h-96">
-                      {docsForRole.map((doc) => (
-                        <TouchableOpacity
-                          key={doc.id}
-                          className="flex-row-reverse items-center justify-between px-6 py-4 border-b border-gray-100"
-                          onPress={() => {
-                            setSelectedDocType(doc);
-                            setShowDocTypePicker(false);
-                          }}
+            <View className="gap-4">
+              {docsForRole.map((doc) => {
+                const uploadedDoc = uploadedDocsMap.get(doc.id);
+                const isUploaded = !!uploadedDoc;
+
+                return (
+                  <View
+                    key={doc.id}
+                    className={`border rounded-xl p-4 ${isUploaded ? "bg-green-50 border-green-200" : "bg-white border-gray-200"
+                      }`}
+                  >
+                    <View className="flex-row-reverse justify-between items-center">
+                      <View className="flex-row-reverse flex-1 gap-3 items-center">
+                        <View
+                          className={`w-10 h-10 rounded-full items-center justify-center ${isUploaded ? "bg-green-100" : "bg-gray-100"
+                            }`}
                         >
-                          <View className="flex-row-reverse items-center">
-                            <View
-                              className="w-6 h-6 rounded border-2 items-center justify-center ml-3"
-                              style={{
-                                borderColor:
-                                  selectedDocType?.id === doc.id
-                                    ? "#065f46"
-                                    : "#D1D5DB",
-                                backgroundColor:
-                                  selectedDocType?.id === doc.id
-                                    ? "#065f46"
-                                    : "transparent",
-                              }}
-                            >
-                              {selectedDocType?.id === doc.id && (
-                                <Ionicons
-                                  name="checkmark"
-                                  size={16}
-                                  color="#FFF"
-                                />
-                              )}
-                            </View>
-                            <Text
-                              className="text-base"
-                              style={{ fontFamily: "Cairo-Regular" }}
-                            >
-                              {doc.labelAr}
-                            </Text>
-                          </View>
+                          <Ionicons
+                            name={isUploaded ? "checkmark" : "document-text-outline"}
+                            size={20}
+                            color={isUploaded ? "#065f46" : "#6B7280"}
+                          />
+                        </View>
+                        <View>
+                          <Text
+                            className="text-base font-bold text-right"
+                            style={{ fontFamily: "Cairo-SemiBold" }}
+                          >
+                            {doc.labelAr}
+                          </Text>
                           {doc.optional && (
                             <Text
-                              className="text-sm text-gray-500"
+                              className="text-xs text-right text-gray-500"
                               style={{ fontFamily: "Cairo-Regular" }}
                             >
                               (اختياري)
                             </Text>
                           )}
+                        </View>
+                      </View>
+
+                      {isUploaded ? (
+                        <TouchableOpacity
+                          onPress={() => onDelete(uploadedDoc.documentId || uploadedDoc.id)}
+                          className="p-2 bg-white rounded-lg border border-red-200"
+                        >
+                          <Ionicons name="trash-outline" size={20} color="#DC2626" />
                         </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </TouchableOpacity>
-          </Modal>
-
-          {/* Optional Fields */}
-          {selectedDocType && (
-            <>
-              <View className="mb-6">
-                <Text
-                  className="text-base mb-2 text-left"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                >
-                  رقم المستند
-                </Text>
-                <TextInput
-                  placeholder="ادخل رقم المستند"
-                  placeholderTextColor="#D1D5DB"
-                  value={numberText}
-                  onChangeText={setNumberText}
-                  className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                  textAlign="right"
-                />
-              </View>
-
-              <View className="mb-6">
-                <Text
-                  className="text-base mb-2 text-left"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                >
-                  جهة الإصدار
-                </Text>
-                <TextInput
-                  placeholder="ادخل جهة الإصدار"
-                  placeholderTextColor="#D1D5DB"
-                  value={issuedBy}
-                  onChangeText={setIssuedBy}
-                  className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                  textAlign="right"
-                />
-              </View>
-
-              <View className="mb-6">
-                <Text
-                  className="text-base mb-2 text-left"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                >
-                  تاريخ الانتهاء
-                </Text>
-                <Pressable onPress={() => setShowPicker(true)}>
-                  <TextInput
-                    value={expiryDate}
-                    placeholder="YYYY-MM-DD"
-                    editable={false}
-                    pointerEvents="none"
-                    placeholderTextColor="#D1D5DB"
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
-                    style={{ fontFamily: "Cairo-Regular" }}
-                    textAlign="right"
-                  />
-                </Pressable>
-
-                {showPicker && (
-                  <DateTimePicker
-                    value={expiryDate ? new Date(expiryDate) : new Date()}
-                    mode="date"
-                    display={Platform.OS === "ios" ? "spinner" : "default"}
-                    onChange={onChangeDate}
-                  />
-                )}
-              </View>
-            </>
-          )}
-
-          {/* File Upload Section */}
-          <View className="mb-8">
-            <Text
-              className="text-base mb-2 text-left"
-              style={{ fontFamily: "Cairo-Regular" }}
-            >
-              المستندات (الهويات / جوازات السفر)
-              <Text className="text-red-500">*</Text>
-            </Text>
-
-            {file ? (
-              <View className="border-2 border-dashed border-gray-300 rounded-lg p-4 items-center">
-                <Image
-                  source={{ uri: file.uri }}
-                  className="w-40 h-40 rounded-lg mb-4"
-                />
-                <Text
-                  className="text-sm text-gray-600 mb-4"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                >
-                  {file.name}
-                </Text>
-                <View className="flex-row gap-4">
-                  <TouchableOpacity
-                    className="bg-green-700 px-6 py-3 rounded-lg flex-row items-center"
-                    onPress={onUpload}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <ActivityIndicator size="small" color="#FFF" />
-                    ) : (
-                      <>
-                        <Ionicons
-                          name="cloud-upload-outline"
-                          size={20}
-                          color="#FFF"
-                        />
-                        <Text
-                          className="text-white text-base font-bold mr-2"
-                          style={{ fontFamily: "Cairo-SemiBold" }}
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => initiateUpload(doc)}
+                          className="px-4 py-2 bg-green-700 rounded-lg"
                         >
-                          رفع
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    className="border border-gray-300 px-6 py-3 rounded-lg"
-                    onPress={() => setFile(null)}
-                  >
-                    <Text
-                      className="text-gray-700 text-base font-bold"
-                      style={{ fontFamily: "Cairo-SemiBold" }}
-                    >
-                      إلغاء
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <View className="border-2 border-dashed border-gray-300 rounded-lg p-6 items-center">
-                <Ionicons
-                  name="cloud-upload-outline"
-                  size={48}
-                  color="#9CA3AF"
-                />
-                <Text
-                  className="text-gray-400 text-base text-center mt-4 mb-6"
-                  style={{ fontFamily: "Cairo-Regular" }}
-                >
-                  رفع المستند
-                </Text>
-                <View className="flex-row gap-4">
-                  <TouchableOpacity
-                    className="bg-gray-100 px-6 py-3 rounded-lg flex-row items-center"
-                    onPress={pickImage}
-                  >
-                    <Ionicons name="image-outline" size={20} color="#065f46" />
-                    <Text
-                      className="text-green-700 text-base font-bold mr-2"
-                      style={{ fontFamily: "Cairo-SemiBold" }}
-                    >
-                      معرض الصور
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    className="bg-gray-100 px-6 py-3 rounded-lg flex-row items-center"
-                    onPress={takePhoto}
-                  >
-                    <Ionicons name="camera-outline" size={20} color="#065f46" />
-                    <Text
-                      className="text-green-700 text-base font-bold mr-2"
-                      style={{ fontFamily: "Cairo-SemiBold" }}
-                    >
-                      التقاط صورة
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-          </View>
-
-          {/* Uploaded Documents List */}
-          {documents.length > 0 && (
-            <View className="mb-8">
-              <Text
-                className="text-lg font-bold mb-4 text-left"
-                style={{ fontFamily: "Cairo-Bold" }}
-              >
-                المستندات المرفوعة
-              </Text>
-              {documents.map((item: any) => (
-                <View
-                  key={item.id || item.documentId}
-                  className="border border-gray-200 rounded-lg p-4 mb-4"
-                >
-                  <View className="flex-row-reverse items-start justify-between mb-4">
-                    <View className="flex-1">
-                      <Text
-                        className="text-base font-semibold text-right mb-2"
-                        style={{ fontFamily: "Cairo-SemiBold" }}
-                      >
-                        مستند #{item.documentId || item.id}
-                      </Text>
-                      {item.number && (
-                        <Text
-                          className="text-sm text-gray-600 text-right"
-                          style={{ fontFamily: "Cairo-Regular" }}
-                        >
-                          الرقم: {item.number}
-                        </Text>
+                          <Text
+                            className="text-sm font-bold text-white"
+                            style={{ fontFamily: "Cairo-SemiBold" }}
+                          >
+                            رفع
+                          </Text>
+                        </TouchableOpacity>
                       )}
                     </View>
-                    <TouchableOpacity
-                      onPress={() => onDelete(item.documentId || item.id)}
-                      className="bg-red-50 p-2 rounded-lg"
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={20}
-                        color="#DC2626"
-                      />
-                    </TouchableOpacity>
-                  </View>
-                  {item.fileUrl && (
-                    <Image
-                      source={{ uri: item.fileUrl }}
-                      className="w-full h-40 rounded-lg"
-                      resizeMode="cover"
-                    />
-                  )}
-                </View>
-              ))}
-            </View>
-          )}
 
-          {/* Action Buttons */}
-          <View className="gap-4 mt-auto">
+                    {isUploaded && uploadedDoc.fileUrl && (
+                      <View className="items-end mt-3">
+                        <Text className="mb-1 text-xs text-gray-500" style={{ fontFamily: "Cairo-Regular" }}>تم الرفع</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          </ScrollView>
+
+          {/* Footer Buttons */}
+          <View className="gap-3 p-6 bg-white border-t border-gray-100">
             <TouchableOpacity
-              className="bg-green-700 py-4 rounded-xl"
-              onPress={
-                UploadDOC
-                  ? onComplete
-                  : () =>
-                      Alert.alert(
-                        "تنبيه",
-                        "الرجاء رفع المستندات المطلوبة قبل المتابعة"
-                      )
-              }
+              className={`py-4 rounded-xl ${loading ? 'bg-gray-400' : 'bg-green-700'}`}
+              onPress={onComplete}
+              disabled={loading}
             >
               <Text
-                className="text-white text-center text-lg font-bold"
+                className="text-lg font-bold text-center text-white"
                 style={{ fontFamily: "Cairo-SemiBold" }}
               >
                 التالي
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              className="border-2 border-gray-300 py-4 rounded-xl"
-              onPress={onSkip}
-            >
-              <Text
-                className="text-gray-700 text-center text-lg font-bold"
-                style={{ fontFamily: "Cairo-SemiBold" }}
+            {docsForRole.every(d => d.optional) && (
+              <TouchableOpacity
+                className="py-4 rounded-xl border border-gray-300"
+                onPress={onSkip}
               >
-                تخطي
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  className="text-lg font-bold text-center text-gray-700"
+                  style={{ fontFamily: "Cairo-SemiBold" }}
+                >
+                  تخطي
+                </Text>
+              </TouchableOpacity>
+            )}
+
           </View>
-        </ScrollView>
+        </View>
+
+        {/* Upload Modal */}
+        <Modal
+          visible={showUploadModal}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setShowUploadModal(false)}
+        >
+          <View className="flex-1 bg-white">
+            <View className="flex-row-reverse justify-between items-center px-6 pt-4 pb-4 border-b border-gray-100">
+              <Text className="text-lg font-bold" style={{ fontFamily: "Cairo-Bold" }}>
+                {activeDocType?.labelAr}
+              </Text>
+              <TouchableOpacity onPress={() => setShowUploadModal(false)}>
+                <Ionicons name="close" size={28} color="#000" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView className="flex-1 p-6">
+              {/* Form Fields */}
+              <View className="mb-4">
+                <Text className="mb-2 font-bold text-right" style={{ fontFamily: "Cairo-SemiBold" }}>
+                  رقم المستند
+                </Text>
+                <TextInput
+                  value={numberText}
+                  onChangeText={setNumberText}
+                  className="p-4 text-right bg-white rounded-lg border border-gray-300"
+                  placeholder="أدخل الرقم"
+                  style={{ fontFamily: "Cairo-Regular" }}
+                />
+              </View>
+
+              <View className="mb-4">
+                <Text className="mb-2 font-bold text-right" style={{ fontFamily: "Cairo-SemiBold" }}>
+                  جهة الإصدار
+                </Text>
+                <TextInput
+                  value={issuedBy}
+                  onChangeText={setIssuedBy}
+                  className="p-4 text-right bg-white rounded-lg border border-gray-300"
+                  placeholder="أدخل جهة الإصدار"
+                  style={{ fontFamily: "Cairo-Regular" }}
+                />
+              </View>
+
+              <View className="mb-6">
+                <Text className="mb-2 font-bold text-right" style={{ fontFamily: "Cairo-SemiBold" }}>
+                  تاريخ الانتهاء
+                </Text>
+                <Pressable onPress={() => setShowDatePicker(true)}>
+                  <View className="flex-row-reverse justify-between items-center p-4 bg-white rounded-lg border border-gray-300">
+                    <Text style={{ fontFamily: "Cairo-Regular" }} className={expiryDate ? "text-black" : "text-gray-400"}>
+                      {expiryDate || "YYYY-MM-DD"}
+                    </Text>
+                    <Ionicons name="calendar-outline" size={20} color="#6B7280" />
+                  </View>
+                </Pressable>
+              </View>
+
+              {showDatePicker && (
+                <DateTimePicker
+                  value={expiryDate ? new Date(expiryDate) : new Date()}
+                  mode="date"
+                  display={Platform.OS === "ios" ? "spinner" : "default"}
+                  onChange={onChangeDate}
+                />
+              )}
+
+              {/* File Picker */}
+              <View className="mb-8">
+                <Text className="mb-3 font-bold text-right" style={{ fontFamily: "Cairo-SemiBold" }}>
+                  صورة المستند
+                </Text>
+
+                {file ? (
+                  <View className="relative items-center p-4 rounded-lg border">
+                    <Image source={{ uri: file.uri }} className="mb-4 w-full h-48 rounded-lg" resizeMode="contain" />
+                    <TouchableOpacity
+                      onPress={() => setFile(null)}
+                      className="absolute top-2 right-2 p-2 bg-red-100 rounded-full"
+                    >
+                      <Ionicons name="trash" size={20} color="#DC2626" />
+                    </TouchableOpacity>
+                    <Text style={{ fontFamily: "Cairo-Regular" }}>{file.name}</Text>
+                  </View>
+                ) : (
+                  <View className="flex-row gap-3">
+                    <TouchableOpacity
+                      onPress={pickImage}
+                      className="flex-1 justify-center items-center p-6 bg-gray-50 rounded-xl border border-gray-300 border-dashed"
+                    >
+                      <Ionicons name="image-outline" size={32} color="#065f46" />
+                      <Text className="mt-2 text-green-800" style={{ fontFamily: "Cairo-SemiBold" }}>معرض الصور</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={takePhoto}
+                      className="flex-1 justify-center items-center p-6 bg-gray-50 rounded-xl border border-gray-300 border-dashed"
+                    >
+                      <Ionicons name="camera-outline" size={32} color="#065f46" />
+                      <Text className="mt-2 text-green-800" style={{ fontFamily: "Cairo-SemiBold" }}>التقاط صورة</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+
+            </ScrollView>
+
+            <View className="p-6 border-t border-gray-100">
+              <TouchableOpacity
+                className={`py-4 rounded-xl flex-row justify-center items-center ${loading ? 'bg-gray-400' : 'bg-green-700'}`}
+                onPress={onUpload}
+                disabled={loading}
+              >
+                {loading && <ActivityIndicator color="white" size="small" className="mr-2" />}
+                <Text className="text-lg font-bold text-white" style={{ fontFamily: "Cairo-SemiBold" }}>
+                  تأكيد ورفع
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
       </KeyboardAvoidingView>
     </>
   );

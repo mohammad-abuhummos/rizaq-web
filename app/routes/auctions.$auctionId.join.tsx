@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
 import { Header } from '~/components/Header';
 import { getAuctionById, listBidsByAuctionId } from '~/lib/services/auction';
 import { getCropById } from '~/lib/services/crop';
-import { getAuthUser } from '~/lib/storage/auth-storage';
+import { getAuthUser, getAuthToken } from '~/lib/storage/auth-storage';
 import { CountdownTimer } from '~/components/CountdownTimer';
 import type { AuctionDetail } from '~/lib/types/auction';
 import type { CropDetail } from '~/lib/types/crop';
@@ -30,9 +30,11 @@ export default function AuctionJoin() {
     const [joined, setJoined] = useState(false);
     const [bidIncrement, setBidIncrement] = useState<string>('');
     const [submittingBid, setSubmittingBid] = useState(false);
+    const [connectionError, setConnectionError] = useState<string | null>(null);
     
     // User ID from local storage
     const [userId, setUserId] = useState<number | null>(null);
+    const lastBidRef = useRef<{ price: number; userId: number; auctionId: number; time: string } | null>(null);
 
     // Initialize User
     useEffect(() => {
@@ -66,15 +68,42 @@ export default function AuctionJoin() {
                 // Load initial bids
                 try {
                     const bidsRes = await listBidsByAuctionId(Number(auctionId));
-                    const apiData = (bidsRes as any)?.data?.data ?? (bidsRes as any)?.data ?? [];
-                    if (Array.isArray(apiData)) {
-                        setBids(apiData.map((b: any) => ({
-                             price: b.bidAmount || b.price || 0,
-                             userId: b.bidderUserId || b.userId,
-                             time: new Date(b.createdAt).toLocaleTimeString('ar-EG'),
-                        })).reverse()); // Assuming API returns oldest first? Or just sort
+                    // Handle new API response structure: { success: true, data: { items: [...] } } or { success: true, data: [...] }
+                    const resData = (bidsRes as any)?.data;
+                    let apiData: any[] = [];
+                    
+                    if (resData?.items && Array.isArray(resData.items)) {
+                        apiData = resData.items;
+                    } else if (Array.isArray(resData)) {
+                        apiData = resData;
                     }
-                } catch {}
+                    
+                    if (Array.isArray(apiData) && apiData.length > 0) {
+                        const formatted = apiData.map((b: any) => ({
+                            price: b.bidAmount || b.price || 0,
+                            userId: b.bidderUserId || b.userId,
+                            time: new Date(b.createdAt).toLocaleTimeString('ar-EG', {
+                                hour: '2-digit',
+                                minute: '2-digit'
+                            }),
+                        }));
+                        // Sort by creation time (newest first)
+                        formatted.sort((a, b) => {
+                            const timeA = apiData.find((item: any) => 
+                                (item.bidAmount || item.price) === a.price && 
+                                (item.bidderUserId || item.userId) === a.userId
+                            )?.createdAt;
+                            const timeB = apiData.find((item: any) => 
+                                (item.bidAmount || item.price) === b.price && 
+                                (item.bidderUserId || item.userId) === b.userId
+                            )?.createdAt;
+                            return new Date(timeB || 0).getTime() - new Date(timeA || 0).getTime();
+                        });
+                        setBids(formatted);
+                    }
+                } catch (err) {
+                    console.warn("Failed to fetch bids:", err);
+                }
 
             } catch (e: any) {
                 setError(e.message || "فشل في تحميل البيانات");
@@ -89,44 +118,156 @@ export default function AuctionJoin() {
     const startConnection = useCallback(async () => {
         if (connectionRef.current || !auction || !userId) return;
 
-        // Use configured base URL or default
-        const baseUrl = import.meta.env.VITE_API_URL || 'https://alhal.awnak.net'; 
-        
-        const conn = new HubConnectionBuilder()
-            .withUrl(`${baseUrl}/hubs/auctions`)
-            .configureLogging(LogLevel.Information)
-            .withAutomaticReconnect()
-            .build();
-
-        conn.on("BidPlaced", (payload: any) => {
-            console.log("BidPlaced", payload);
-            if (payload.auctionId !== auction.auctionId) return;
-            
-            setCurrentPrice(payload.currentPrice);
-            setMinIncrement(payload.minIncrement);
-            
-            setBids(prev => [{
-                price: payload.currentPrice,
-                userId: payload.userId,
-                time: new Date().toLocaleTimeString('ar-EG'),
-            }, ...prev]);
-        });
-
-        conn.on("PriceTick", (payload: any) => {
-            if (payload.currentPrice) setCurrentPrice(payload.currentPrice);
-            if (payload.minIncrement) setMinIncrement(payload.minIncrement);
-            if (payload.status) setAuctionStatus(payload.status);
-        });
-
         try {
+            // Get authentication token
+            const token = await getAuthToken();
+            const baseUrl = import.meta.env.VITE_API_URL || 'https://alhal.awnak.net';
+            const hubUrl = `${baseUrl.replace(/\/$/, '')}/hubs/auctions`;
+            
+            // Build connection with authentication
+            const builder = new HubConnectionBuilder()
+                .withUrl(hubUrl, token ? {
+                    accessTokenFactory: () => token
+                } : undefined)
+                .configureLogging(LogLevel.Information)
+                .withAutomaticReconnect([0, 2000, 10000, 30000]);
+            
+            const conn = builder.build();
+
+            // Configure timeouts for better reliability
+            (conn as any).serverTimeoutInMilliseconds = 60000;
+            (conn as any).keepAliveIntervalInMilliseconds = 15000;
+
+            // Remove existing handlers to prevent duplicates
+            conn.off("BidPlaced");
+            conn.off("PriceTick");
+            conn.off("AuctionUpdated");
+            conn.off("Error");
+
+            // Handle BidPlaced event
+            const handleBidPlaced = (payload: any) => {
+                if (!payload || typeof payload.currentPrice !== "number") return;
+                if (payload.auctionId !== auction.auctionId) return;
+
+                console.log("🔔 BidPlaced event:", payload);
+
+                // Prevent duplicate bids (same price, same user, within 2 seconds)
+                if (
+                    lastBidRef.current &&
+                    lastBidRef.current.price === payload.currentPrice &&
+                    lastBidRef.current.userId === payload.userId &&
+                    lastBidRef.current.auctionId === payload.auctionId &&
+                    Math.abs(
+                        new Date().getTime() -
+                        new Date(lastBidRef.current.time || 0).getTime()
+                    ) < 2000
+                ) {
+                    return;
+                }
+
+                lastBidRef.current = {
+                    auctionId: payload.auctionId,
+                    price: payload.currentPrice,
+                    userId: payload.userId,
+                    time: new Date().toISOString(),
+                };
+
+                setCurrentPrice(payload.currentPrice);
+                if (payload.minIncrement) setMinIncrement(payload.minIncrement);
+                if (payload.status) setAuctionStatus(payload.status);
+
+                setBids(prev => [{
+                    price: payload.currentPrice,
+                    userId: payload.userId,
+                    time: new Date().toLocaleTimeString('ar-EG', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    }),
+                }, ...prev]);
+            };
+
+            // Handle PriceTick event
+            const handlePriceTick = (payload: any) => {
+                if (!payload || typeof payload.currentPrice !== "number") return;
+                console.log("📊 PriceTick event:", payload);
+                
+                if (payload.currentPrice) setCurrentPrice(payload.currentPrice);
+                if (payload.minIncrement) setMinIncrement(payload.minIncrement);
+                if (payload.status) setAuctionStatus(payload.status);
+            };
+
+            conn.on("BidPlaced", handleBidPlaced);
+            conn.on("PriceTick", handlePriceTick);
+
+            conn.on("AuctionUpdated", (payload: any) => {
+                console.log("🔄 AuctionUpdated:", payload);
+                if (payload.status) setAuctionStatus(payload.status);
+            });
+
+            conn.on("Error", (err: any) => {
+                console.error("❌ WebSocket error:", err);
+                let message = "حدث خطأ في الاتصال";
+                
+                if (typeof err === "string") {
+                    if (err.trim().startsWith("{")) {
+                        try {
+                            const parsed = JSON.parse(err);
+                            message = parsed.message || parsed.code || err;
+                        } catch {
+                            message = err;
+                        }
+                    } else {
+                        message = err;
+                    }
+                } else if (err?.message) {
+                    message = err.message;
+                }
+                
+                setConnectionError(message);
+            });
+
+            conn.onclose((error) => {
+                console.log("🔌 Connection closed", error);
+                setConnected(false);
+                setJoined(false);
+                if (error) {
+                    setConnectionError("انقطع الاتصال بالخادم");
+                }
+            });
+
+            conn.onreconnecting((error) => {
+                console.log("🔄 Reconnecting...", error);
+                setConnected(false);
+                setJoined(false);
+            });
+
+            conn.onreconnected((connectionId) => {
+                console.log("✅ Reconnected:", connectionId);
+                setConnectionError(null);
+                setConnected(true);
+                // Rejoin auction after reconnection
+                if (auction && userId) {
+                    conn.invoke("JoinAuction", auction.auctionId, userId, null)
+                        .then(() => setJoined(true))
+                        .catch(console.error);
+                }
+            });
+
+            // Start connection
             await conn.start();
             connectionRef.current = conn;
             setConnected(true);
+            setConnectionError(null);
             
+            // Join auction
             await conn.invoke("JoinAuction", auction.auctionId, userId, null);
             setJoined(true);
-        } catch (e) {
-            console.error("SignalR Connection Error", e);
+            console.log("✅ Connected and joined auction:", auction.auctionId);
+        } catch (e: any) {
+            console.error("❌ SignalR Connection Error", e);
+            setConnectionError(e.message || "فشل الاتصال بالخادم");
+            setConnected(false);
+            setJoined(false);
         }
     }, [auction, userId]);
 
@@ -136,32 +277,81 @@ export default function AuctionJoin() {
         }
         return () => {
             if (connectionRef.current) {
-                connectionRef.current.stop();
+                connectionRef.current.stop().catch(console.error);
                 connectionRef.current = null;
             }
+            setConnected(false);
+            setJoined(false);
         };
     }, [auction, userId, ownerMode, startConnection]);
 
 
     const handlePlaceBid = async () => {
-        if (!auction || !userId || !connectionRef.current) return;
-        
-        const inc = parseFloat(bidIncrement);
-        if (isNaN(inc) || inc < minIncrement) {
-            alert(`الحد الأدنى للزيادة هو ${minIncrement}`);
+        if (!auction || !userId || !connectionRef.current) {
+            alert("غير متصل بالخادم. يرجى المحاولة مرة أخرى.");
             return;
         }
 
+        if (connectionRef.current.state !== "Connected") {
+            alert("الاتصال غير مستقر. يرجى الانتظار...");
+            return;
+        }
+        
+        const inc = parseFloat(bidIncrement);
+        if (isNaN(inc) || inc < minIncrement) {
+            alert(`الحد الأدنى للزيادة هو ${minIncrement} ل.س`);
+            return;
+        }
+
+        const finalBidAmount = currentPrice + inc;
+        
         setSubmittingBid(true);
         try {
             await connectionRef.current.invoke("PlaceBid", {
                 AuctionId: auction.auctionId,
                 BidderUserId: userId,
-                bidAmount: currentPrice + inc
+                bidAmount: finalBidAmount
             });
-            setBidIncrement(String(minIncrement)); // reset to min
+            
+            // Reset to minimum increment after successful bid
+            setBidIncrement(String(minIncrement));
+            
+            // Refresh bids list to ensure consistency
+            try {
+                const bidsRes = await listBidsByAuctionId(Number(auctionId));
+                const apiData = (bidsRes as any)?.data?.data ?? (bidsRes as any)?.data ?? [];
+                if (Array.isArray(apiData)) {
+                    setBids(apiData.map((b: any) => ({
+                        price: b.bidAmount || b.price || 0,
+                        userId: b.bidderUserId || b.userId,
+                        time: new Date(b.createdAt).toLocaleTimeString('ar-EG'),
+                    })).reverse());
+                }
+            } catch (refreshErr) {
+                console.warn("Failed to refresh bids:", refreshErr);
+            }
         } catch (e: any) {
-            alert("فشل تقديم العرض: " + e.message);
+            console.error("Bid error:", e);
+            let errorMessage = "فشل تقديم العرض";
+            
+            if (typeof e === "string") {
+                errorMessage = e;
+            } else if (e?.message) {
+                errorMessage = e.message;
+            } else if (e?.error) {
+                errorMessage = typeof e.error === "string" ? e.error : e.error.message || errorMessage;
+            }
+            
+            // Handle specific error messages
+            if (errorMessage.includes("government price") || errorMessage.includes("سعر الحكومة")) {
+                errorMessage = "لا يمكن تجاوز سعر الحكومة";
+            } else if (errorMessage.includes("insufficient") || errorMessage.includes("غير كافي")) {
+                errorMessage = "رصيدك غير كافي";
+            } else if (errorMessage.includes("closed") || errorMessage.includes("مغلق")) {
+                errorMessage = "المزاد مغلق";
+            }
+            
+            alert(errorMessage);
         } finally {
             setSubmittingBid(false);
         }
@@ -178,9 +368,16 @@ export default function AuctionJoin() {
             <Header />
             <div className="max-w-5xl mx-auto px-4 py-8">
                  {/* Connection Status */}
-                <div className={`mb-6 px-4 py-2 rounded-lg flex items-center gap-2 ${connected ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>
-                    <div className={`w-3 h-3 rounded-full ${connected ? "bg-green-600" : "bg-yellow-600 animate-pulse"}`}></div>
-                    <span className="text-sm font-bold">{connected ? "متصل بالخادم" : "جاري الاتصال..."}</span>
+                <div className={`mb-6 px-4 py-2 rounded-lg flex items-center justify-between gap-2 ${connected && joined ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>
+                    <div className="flex items-center gap-2">
+                        <div className={`w-3 h-3 rounded-full ${connected && joined ? "bg-green-600" : "bg-yellow-600 animate-pulse"}`}></div>
+                        <span className="text-sm font-bold">
+                            {connected && joined ? "متصل بالخادم" : connected ? "جاري الانضمام..." : "جاري الاتصال..."}
+                        </span>
+                    </div>
+                    {connectionError && (
+                        <span className="text-xs text-red-600 font-semibold">{connectionError}</span>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -8,6 +8,7 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const STATUS_STYLES: Record<string, { label: string; textClass: string; bgClass: string }> = {
     pending: { label: 'قيد المراجعة', textClass: 'text-amber-700', bgClass: 'bg-amber-100/80' },
@@ -51,6 +52,7 @@ const InfoRow: React.FC<{ icon: keyof typeof Ionicons.glyphMap; label: string; v
 };
 
 export default function MyDirectOrdersScreen() {
+    const insets = useSafeAreaInsets();
     const [orders, setOrders] = useState<DirectOrder[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -192,7 +194,7 @@ export default function MyDirectOrdersScreen() {
             <View className="flex-1 bg-gray-50">
                 <View className="flex-1">
                     <View className="pb-6 bg-emerald-600 rounded-b-3xl shadow-md">
-                        <View className="px-5 pt-14 pb-6">
+                        <View className="px-5 pb-6" style={{ paddingTop: insets.top + 20 }}>
                             <View className="flex-row items-center justify-between">
                                 <Pressable
                                     onPress={() => router.back()}

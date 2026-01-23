@@ -8,8 +8,10 @@ import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function JoinedAuctionsScreen() {
+  const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -88,7 +90,7 @@ export default function JoinedAuctionsScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <View className="flex-1 bg-gray-50">
         {/* Header */}
-        <View className="px-5 pt-14 pb-6 bg-white border-b border-gray-100">
+        <View className="px-5 pb-6 bg-white border-b border-gray-100" style={{ paddingTop: insets.top + 20 }}>
           <View className="flex-row items-center justify-between">
             <Pressable onPress={() => router.back()} className="p-2 rounded-full bg-gray-100" hitSlop={8}>
               <Ionicons name="arrow-forward" size={22} color="#111827" />

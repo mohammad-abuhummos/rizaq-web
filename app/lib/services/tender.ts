@@ -1,4 +1,4 @@
-import type { CreateTenderDto, Tender } from '../types/tender';
+import type { CreateTenderDto, OfferWithTenderDetailsDto, Tender } from '../types/tender';
 import { http } from '../utils/http';
 
 export function listOpenTenders() {
@@ -32,6 +32,11 @@ export function listJoinedTendersByUser(userId: number) {
 // List tenders created by a specific user
 export function listTendersCreatedByUser(userId: number) {
     return http.get<Tender[]>(`/api/tenders/userId/${userId}`);
+}
+
+// Get all offers by a user with full tender details
+export function getOffersByUser(userId: number) {
+    return http.get<OfferWithTenderDetailsDto[]>(`/api/tenders/offers/by-user/${userId}`);
 }
 
 

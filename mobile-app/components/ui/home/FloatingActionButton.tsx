@@ -1,6 +1,7 @@
+import { UserRole, useUserPermissions } from '@/hooks/useUserPermissions';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     Animated,
     Pressable,
@@ -9,7 +10,7 @@ import {
     View,
 } from 'react-native';
 
-interface ActionItem {
+export interface ActionItem {
     id: string;
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
@@ -17,7 +18,7 @@ interface ActionItem {
     route: string;
 }
 
-const actions: ActionItem[] = [
+export const allActions: ActionItem[] = [
     {
         id: 'tender',
         label: 'إنشاء مناقصة',
@@ -44,6 +45,19 @@ const actions: ActionItem[] = [
 export function FloatingActionButton() {
     const [isExpanded, setIsExpanded] = useState(false);
     const [animation] = useState(new Animated.Value(0));
+    const { canCreateAuction, canCreateTender, roleId } = useUserPermissions();
+
+    const actions = useMemo(() => {
+        return allActions.filter(action => {
+            if (action.id === 'auction') return canCreateAuction;
+            if (action.id === 'tender') return canCreateTender;
+            if (action.id === 'direct') return roleId !== UserRole.Trader; // Hide direct sell for traders
+            return true;
+        });
+    }, [canCreateAuction, canCreateTender, roleId]);
+
+    if (roleId === 3) return null;
+    if (actions.length === 0) return null;
 
     const toggleMenu = () => {
         const toValue = isExpanded ? 0 : 1;

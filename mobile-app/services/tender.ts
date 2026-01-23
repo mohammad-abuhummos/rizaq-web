@@ -22,6 +22,13 @@ export function awardTender(id: number, offerId: number) {
     return http.post<any>(`/api/tenders/${id}/award/${offerId}`);
 }
 
+export function revokeAwardTender(id: number, offerId: number) {
+    return http.post<any>(`/api/tenders/${id}/award/${offerId}/cancel`);
+}
+
+export function finishTender(id: number) {
+    return http.post<any>(`/api/tenders/${id}/finish`);
+}
 
 // List tenders that the specified user has joined
 export function listJoinedTendersByUser(userId: number) {
@@ -32,5 +39,3 @@ export function listJoinedTendersByUser(userId: number) {
 export function listTendersCreatedByUser(userId: number) {
     return http.get<Tender[]>(`/api/tenders/userId/${userId}`);
 }
-
-

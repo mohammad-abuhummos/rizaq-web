@@ -6,10 +6,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type TabId = 'tenders' | 'auctions' | 'listings' | 'buyerOrders' | 'sellerOrders';
 
 export default function MyActivityScreen() {
+    const insets = useSafeAreaInsets();
     const [active, setActive] = useState<TabId>('tenders');
     const [userId, setUserId] = useState<number | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
@@ -51,7 +53,9 @@ export default function MyActivityScreen() {
             const lRaw = (lRes as any)?.data ?? lRes;
             setTenders(Array.isArray(t) ? t : []);
             setAuctions(Array.isArray(a) ? a : []);
-            const l = (Array.isArray(lRaw) ? lRaw : []).filter((x: any) => String(x?.sellerUserId || '') === String(uid));
+            // Handle new API response structure: { success: true, data: { items: [...] } }
+            const lItems = lRaw?.items ?? (Array.isArray(lRaw) ? lRaw : []);
+            const l = (Array.isArray(lItems) ? lItems : []).filter((x: any) => String(x?.sellerUserId || '') === String(uid));
             setListings(l);
             const b = (bOrdersRes as any)?.data ?? bOrdersRes;
             const s = (sOrdersRes as any)?.data ?? sOrdersRes;
@@ -79,7 +83,7 @@ export default function MyActivityScreen() {
             <Stack.Screen options={{ headerShown: false }} />
 
             {/* Header */}
-            <View className="px-5 pt-14 pb-4 bg-white border-b border-gray-100">
+            <View className="px-5 pb-4 bg-white border-b border-gray-100" style={{ paddingTop: insets.top + 20 }}>
                 <View className="flex-row items-center justify-between">
                     <Pressable onPress={() => router.back()} className="w-10 h-10 items-center justify-center rounded-xl bg-gray-100 active:bg-gray-200">
                         <Ionicons name="arrow-forward" size={22} color="#1F2937" />
@@ -170,29 +174,70 @@ export default function MyActivityScreen() {
                                 <EmptyState icon="hammer-outline" title="لا توجد مزادات" subtitle="قم بإنشاء مزاد من صفحة المزادات" />
                             ) : (
                                 auctions.map((a: any) => (
-                                    <View key={String(a.auctionId)} className="mb-3 p-4 bg-white rounded-xl border border-gray-200">
-                                        <View className="flex-row justify-between items-start">
-                                            <View className="flex-1 ml-3 items-end">
-                                                <Text className="text-base text-gray-900" style={{ fontFamily: 'Cairo-Bold' }} numberOfLines={1}>{a.auctionTitle || 'مزاد'}</Text>
-                                                {!!a.auctionDescription && (
-                                                    <Text className="mt-1 text-xs text-gray-600 text-right" style={{ fontFamily: 'Cairo-Regular' }}>{a.auctionDescription}</Text>
-                                                )}
-                                                <View className="flex-row gap-2 mt-2">
-                                                    <Pill label={a.status || '—'} color="#059669" />
-                                                    <Pill label={`#${a.cropId}`} color="#2563EB" />
+                                    <View key={String(a.auctionId)} className="mb-4 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                                        {/* Card Header */}
+                                        <View className="flex-row items-center justify-between p-4 bg-gray-50/50 border-b border-gray-100">
+                                            <View className="flex-row items-center gap-2">
+                                                <View className={`px-2.5 py-1 rounded-full ${a.status === 'active' ? 'bg-green-100' : 'bg-gray-100'}`}>
+                                                    <Text className={`text-[10px] ${a.status === 'active' ? 'text-green-700' : 'text-gray-600'}`} style={{ fontFamily: 'Cairo-Bold' }}>
+                                                        {a.status || 'غير معروف'}
+                                                    </Text>
+                                                </View>
+                                                <View className="px-2.5 py-1 rounded-full bg-blue-50">
+                                                    <Text className="text-[10px] text-blue-700" style={{ fontFamily: 'Cairo-Bold' }}>
+                                                        #{a.cropId}
+                                                    </Text>
                                                 </View>
                                             </View>
-                                            <View className="items-end">
-                                                <Text className="text-emerald-700" style={{ fontFamily: 'Cairo-Bold' }}>{Number(a.startingPrice || 0).toLocaleString()} ل.س</Text>
-                                                <Text className="mt-1 text-xs text-gray-500" style={{ fontFamily: 'Cairo-Regular' }}>يغلق: {formatDateShort(a.endTime)}</Text>
-                                                <View className="flex-row mt-2 gap-2">
-                                                    <Pressable onPress={() => router.push(`/auctions/${a.auctionId}` as any)} className="px-3 py-2 bg-emerald-600 rounded-lg">
-                                                        <Text className="text-white text-xs" style={{ fontFamily: 'Cairo-Bold' }}>تفاصيل</Text>
-                                                    </Pressable>
-                                                    <Pressable onPress={() => router.push(`/auctions/edit/${a.auctionId}` as any)} className="px-3 py-2 bg-amber-500 rounded-lg">
-                                                        <Text className="text-white text-xs" style={{ fontFamily: 'Cairo-Bold' }}>تعديل</Text>
-                                                    </Pressable>
+                                            <Text className="flex-1 ml-3 text-base text-right text-gray-900" style={{ fontFamily: 'Cairo-Bold' }} numberOfLines={1}>
+                                                {a.auctionTitle || 'مزاد'}
+                                            </Text>
+                                        </View>
+
+                                        {/* Card Content */}
+                                        <View className="p-4">
+                                            {/* Price & Date Row */}
+                                            <View className="flex-row items-center justify-between mb-3">
+                                                <View>
+                                                    <Text className="text-xs text-gray-500 mb-0.5" style={{ fontFamily: 'Cairo-Regular' }}>تاريخ الإغلاق</Text>
+                                                    <View className="flex-row items-center">
+                                                        <Ionicons name="calendar-outline" size={14} color="#6B7280" style={{ marginRight: 4 }} />
+                                                        <Text className="text-sm text-gray-700" style={{ fontFamily: 'Cairo-SemiBold' }}>
+                                                            {formatDateShort(a.endTime)}
+                                                        </Text>
+                                                    </View>
                                                 </View>
+                                                <View className="items-end">
+                                                    <Text className="text-xs text-gray-500 mb-0.5" style={{ fontFamily: 'Cairo-Regular' }}>سعر الافتتاح</Text>
+                                                    <Text className="text-lg text-emerald-700" style={{ fontFamily: 'Cairo-Bold' }}>
+                                                        {Number(a.startingPrice || 0).toLocaleString()} <Text className="text-xs text-emerald-600">ل.س</Text>
+                                                    </Text>
+                                                </View>
+                                            </View>
+
+                                            {!!a.auctionDescription && (
+                                                <Text className="text-sm text-gray-600 text-right leading-5 mb-4" style={{ fontFamily: 'Cairo-Regular' }} numberOfLines={2}>
+                                                    {a.auctionDescription}
+                                                </Text>
+                                            )}
+
+                                            {/* Action Buttons */}
+                                            <View className="flex-row gap-3 pt-2">
+                                                <Pressable 
+                                                    onPress={() => router.push(`/auctions/edit/${a.auctionId}` as any)}
+                                                    className="flex-1 flex-row items-center justify-center py-2.5 px-4 bg-amber-50 rounded-xl border border-amber-100 active:bg-amber-100"
+                                                >
+                                                    <Ionicons name="create-outline" size={18} color="#B45309" style={{ marginRight: 6 }} />
+                                                    <Text className="text-sm text-amber-700" style={{ fontFamily: 'Cairo-Bold' }}>تعديل</Text>
+                                                </Pressable>
+                                                
+                                                <Pressable 
+                                                    onPress={() => router.push(`/auctions/${a.auctionId}` as any)}
+                                                    className="flex-1 flex-row items-center justify-center py-2.5 px-4 bg-emerald-600 rounded-xl shadow-sm active:bg-emerald-700"
+                                                >
+                                                    <Ionicons name="eye-outline" size={18} color="white" style={{ marginRight: 6 }} />
+                                                    <Text className="text-sm text-white" style={{ fontFamily: 'Cairo-Bold' }}>تفاصيل</Text>
+                                                </Pressable>
                                             </View>
                                         </View>
                                     </View>

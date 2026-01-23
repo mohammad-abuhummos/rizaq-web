@@ -33,4 +33,38 @@ export interface CreateTenderDto {
     endTime: string;      // ISO date-time
 }
 
+export interface OfferWithTenderDetailsDto {
+    offerId: number;
+    tenderId: number;
+    supplierUserId: number;
+    offeredPrice: number;
+    quantityOffered: number;
+    status: string;
+    createdAt: string;
+    updatedAt: string | null;
+    deliveryDate: string | null;
+    notes: string | null;
+    conversationId: number | null;
+    tenderTitle: string;
+    tenderDescription: string;
+    tenderStatus: string;
+    tenderStartTime: string;
+    tenderEndTime: string;
+    tenderDeliveryFrom: string;
+    tenderDeliveryTo: string;
+    tenderDeliveryLocation: string;
+    tenderQuantity: number;
+    tenderUnit: string;
+    tenderMaxBudget: number;
+    tenderCropName: string;
+    productId: number;
+    productNameAr: string;
+    productNameEn: string;
+    productImageUrl: string | null;
+    createdByUserId: number;
+    createdByName: string;
+    isAwarded: boolean;
+    tenderImages: string[];
+}
+
 

@@ -1,18 +1,24 @@
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { createOffer, listOffersByTender } from "@/services/offer";
 import {
   awardTender,
+  finishTender,
   getTender,
   listTendersCreatedByUser,
+  revokeAwardTender,
 } from "@/services/tender";
 import { getAuthUser } from "@/storage/auth-storage";
 import type { Offer } from "@/types/offer";
 import type { Tender } from "@/types/tender";
 import { Ionicons } from "@expo/vector-icons";
+import { Image as ExpoImage } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
+  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +26,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type SortKey = "lowest" | "highest" | "newest";
 
@@ -28,10 +35,10 @@ const SORT_OPTIONS: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { id: "lowest", label: "أقل سعر", icon: "trending-down-outline" },
-  { id: "highest", label: "أعلى سعر", icon: "trending-up-outline" },
-  { id: "newest", label: "الأحدث", icon: "time-outline" },
-];
+    { id: "lowest", label: "أقل سعر", icon: "trending-down-outline" },
+    { id: "highest", label: "أعلى سعر", icon: "trending-up-outline" },
+    { id: "newest", label: "الأحدث", icon: "time-outline" },
+  ];
 
 const STATUS_LABELS: Record<string, string> = {
   draft: "مسودة",
@@ -92,15 +99,20 @@ const StatCard: React.FC<{
   label: string;
   value: string;
 }> = ({ icon, label, value }) => (
-  <View className="flex-1 p-4 bg-white rounded-3xl border border-gray-100 shadow-sm">
-    <View className="flex-row items-center justify-between">
-      <Text className="text-sm text-gray-500 font-cairo-semibold">{label}</Text>
-      <View className="w-10 h-10 items-center justify-center rounded-2xl bg-emerald-50">
-        <Ionicons name={icon} size={18} color="#047857" />
+  <View className="flex-1 p-3 bg-white rounded-3xl border border-gray-100 shadow-sm">
+    <View className="flex-row gap-2 justify-end items-center">
+      <Text
+        className="flex-1 text-xs text-gray-500 font-cairo-semibold"
+        numberOfLines={2}
+      >
+        {label}
+      </Text>
+      <View className="justify-center items-center w-9 h-9 bg-emerald-50 rounded-2xl shrink-0">
+        <Ionicons name={icon} size={16} color="#047857" />
       </View>
     </View>
     <Text
-      className="mt-3 text-lg text-gray-900 font-cairo-bold"
+      className="mt-2 text-base text-gray-900 font-cairo-bold"
       numberOfLines={1}
     >
       {value}
@@ -115,9 +127,8 @@ const SortPill: React.FC<{
 }> = ({ option, active, onPress }) => (
   <Pressable
     onPress={onPress}
-    className={`flex-row items-center gap-2 px-4 py-2 rounded-full border ${
-      active ? "bg-emerald-600 border-emerald-600" : "bg-white border-gray-200"
-    }`}
+    className={`flex-row items-center gap-2 px-4 py-2 rounded-full border ${active ? "bg-emerald-600 border-emerald-600" : "bg-white border-gray-200"
+      }`}
   >
     <Ionicons
       name={option.icon}
@@ -136,7 +147,8 @@ const OfferCard: React.FC<{
   offer: Offer;
   highlight?: boolean;
   bestOffer?: Offer;
-}> = ({ offer, highlight, bestOffer }) => {
+  hideDetails?: boolean;
+}> = ({ offer, highlight, bestOffer, hideDetails }) => {
   const price = (offer as any).offeredPrice ?? (offer as any).price ?? 0;
   const createdAt = offer.createdAt
     ? formatDateTime(offer.createdAt)
@@ -144,31 +156,38 @@ const OfferCard: React.FC<{
 
   return (
     <View
-      className={`p-5 mb-4 rounded-3xl border ${
-        highlight
-          ? "bg-emerald-50 border-amber-300 shadow-lg shadow-emerald-100" // ✅ تصميم خاص للعرض المقبول
-          : "bg-white border-gray-100 shadow-sm"
-      }`}
+      className={`p-5 mb-4 rounded-3xl border ${highlight
+        ? "bg-emerald-50 border-amber-300 shadow-lg shadow-emerald-100"
+        : "bg-white border-gray-100 shadow-sm"
+        }`}
     >
       <View className="flex-row justify-between items-center mb-4">
-        <View className="flex-1 mr-3 items-end">
+        <View className="flex-1 items-end mr-3">
           <Text className="text-sm text-gray-500 font-cairo">السعر المقدم</Text>
-          <Text
-            className="text-xl text-gray-900 font-cairo-bold"
-            numberOfLines={1}
-          >
-            {formatCurrency(price)}
-          </Text>
+          {hideDetails ? (
+            <View className="px-3 py-1 mt-1 bg-gray-100 rounded-lg">
+              <Text className="text-sm text-gray-500 font-cairo-semibold">
+                مخفي
+              </Text>
+            </View>
+          ) : (
+            <Text
+              className="text-xl text-gray-900 font-cairo-bold"
+              numberOfLines={1}
+            >
+              {formatCurrency(price)}
+            </Text>
+          )}
         </View>
 
         {highlight ? (
-          <View className="px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300">
+          <View className="px-3 py-1 bg-emerald-100 rounded-full border border-emerald-300">
             <Text className="text-xs text-emerald-800 font-cairo-bold">
               ✅ عرض مقبول
             </Text>
           </View>
-        ) : bestOffer && bestOffer.offerId === offer.offerId ? (
-          <View className="px-3 py-1 rounded-full bg-amber-100 border border-amber-200">
+        ) : bestOffer && bestOffer.offerId === offer.offerId && !hideDetails ? (
+          <View className="px-3 py-1 bg-amber-100 rounded-full border border-amber-200">
             <Text className="text-xs text-amber-700 font-cairo-bold">
               🏆 أفضل عرض
             </Text>
@@ -178,24 +197,24 @@ const OfferCard: React.FC<{
 
       <View className="gap-2">
         {offer.status ? (
-          <View className="flex-row items-center gap-2">
+          <View className="flex-row gap-2 justify-end items-center">
+            <Text className="text-xs text-gray-600 font-cairo">
+              الحالة: {offer.status}
+            </Text>
             <Ionicons
               name="checkmark-circle-outline"
               size={16}
               color="#10B981"
             />
-            <Text className="text-xs text-gray-600 font-cairo">
-              الحالة: {offer.status}
-            </Text>
           </View>
         ) : null}
-        <View className="flex-row items-center gap-2">
-          <Ionicons name="time-outline" size={16} color="#6B7280" />
+        <View className="flex-row gap-2 justify-end items-center">
           <Text className="text-xs text-gray-500 font-cairo">
             تم التقديم في {createdAt}
           </Text>
+          <Ionicons name="time-outline" size={16} color="#6B7280" />
         </View>
-        {offer.description ? (
+        {offer.description && !hideDetails ? (
           <Text
             className="mt-2 text-sm text-gray-600 font-cairo"
             numberOfLines={5}
@@ -208,7 +227,11 @@ const OfferCard: React.FC<{
   );
 };
 
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
 export default function TenderDetailsScreen() {
+  const insets = useSafeAreaInsets();
+  const { canJoinTender } = useUserPermissions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const tenderId = Number(id);
   const [tender, setTender] = useState<Tender | null>(null);
@@ -223,6 +246,10 @@ export default function TenderDetailsScreen() {
   const [authUserId, setAuthUserId] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState<boolean>(false);
   const [awardingOfferId, setAwardingOfferId] = useState<number | null>(null);
+  const [finishing, setFinishing] = useState<boolean>(false);
+
+  // Image slider state
+  const [activeSlide, setActiveSlide] = useState(0);
 
   const fetchData = useCallback(
     async (isRefresh = false) => {
@@ -250,7 +277,6 @@ export default function TenderDetailsScreen() {
         const offersData = (offersRes as any)?.data ?? offersRes;
         setOffers(Array.isArray(offersData) ? offersData : []);
 
-        // Determine ownership
         try {
           const auth = await getAuthUser<{ userId?: number }>();
           const uid = auth?.userId ?? null;
@@ -378,22 +404,45 @@ export default function TenderDetailsScreen() {
     }
   }, [desc, price, submitting, tenderId, isOwner]);
 
-  const derivedStatus = useMemo(() => {
-    const st = (tender?.status || "").toLowerCase();
-    return tender?.awardedOfferId ? "awarded" : st;
-  }, [tender]);
+  const handleFinishTender = useCallback(async () => {
+    if (!tenderId || finishing) return;
+
+    Alert.alert(
+      "إنهاء المناقصة",
+      "هل أنت متأكد من رغبتك في إنهاء المناقصة؟ لن تتمكن من قبول المزيد من العروض.",
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "إنهاء",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setFinishing(true);
+              await finishTender(tenderId);
+              Alert.alert("تم", "تم إنهاء المناقصة بنجاح.");
+              setTimeout(() => fetchData(), 800);
+            } catch (e: any) {
+              Alert.alert("خطأ", e?.message || "فشل في إنهاء المناقصة.");
+            } finally {
+              setFinishing(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [tenderId, finishing, fetchData]);
 
   const renderOffers = useMemo(() => {
     if (!sortedOffers.length) {
       return (
-        <View className="items-center justify-center py-12">
-          <View className="w-20 h-20 items-center justify-center rounded-full bg-amber-50 border border-amber-200">
+        <View className="justify-center items-center py-12">
+          <View className="justify-center items-center w-20 h-20 bg-amber-50 rounded-full border border-amber-200">
             <Ionicons name="documents-outline" size={36} color="#B45309" />
           </View>
           <Text className="mt-4 text-lg text-gray-800 font-cairo-bold">
             لا توجد عروض حتى الآن
           </Text>
-          <Text className="mt-2 text-sm text-gray-500 font-cairo text-center">
+          <Text className="mt-2 text-sm text-center text-gray-500 font-cairo">
             كن أول من يقدم عرضاً لهذه المناقصة لتحصل على فرصة الفوز.
           </Text>
         </View>
@@ -414,12 +463,18 @@ export default function TenderDetailsScreen() {
       const awardingThis = !!offerId && awardingOfferId === offerId;
       const isAwarded = !!offerId && awardedIds.includes(offerId);
 
-      const chatIds = (offer as any).chatConversationIds || [];
-      const hasChats = Array.isArray(chatIds) && chatIds.length > 0;
+      // We only render this list for owners now, so hideDetails is false.
+      // If we ever show it to others, we'd need logic here.
+      const hideDetails = false;
 
       return (
         <View key={String(offerId ?? (offer as any)._createdAt)}>
-          <OfferCard offer={offer as Offer} highlight={isAwarded} />
+          <OfferCard
+            offer={offer as Offer}
+            highlight={isAwarded}
+            hideDetails={hideDetails}
+            bestOffer={bestOffer || undefined}
+          />
 
           {canAwardTender && offerId ? (
             <Pressable
@@ -449,7 +504,6 @@ export default function TenderDetailsScreen() {
                         try {
                           setAwardingOfferId(offerId);
 
-                          // تحديث محلي فوري
                           setTender((prev) => {
                             if (!prev) return prev;
                             const updated = [...(prev.awardedOfferIds || [])];
@@ -466,7 +520,11 @@ export default function TenderDetailsScreen() {
                             }
                           });
 
-                          await awardTender(tenderId, offerId);
+                          if (isAlreadyAwarded) {
+                            await revokeAwardTender(tenderId, offerId);
+                          } else {
+                            await awardTender(tenderId, offerId);
+                          }
 
                           Alert.alert(
                             isAlreadyAwarded ? "تم الإلغاء" : "تم الإسناد",
@@ -490,13 +548,12 @@ export default function TenderDetailsScreen() {
                 );
               }}
               disabled={awardingThis}
-              className={`mb-3 -mt-2 mx-1 flex-row items-center justify-center gap-2 px-4 py-2 rounded-2xl ${
-                awardingThis
-                  ? "bg-emerald-300"
-                  : isAwarded
-                    ? "bg-red-600"
-                    : "bg-emerald-600"
-              } active:opacity-80`}
+              className={`mb-3 -mt-2 mx-1 flex-row items-center justify-center gap-2 px-4 py-2 rounded-2xl ${awardingThis
+                ? "bg-emerald-300"
+                : isAwarded
+                  ? "bg-red-600"
+                  : "bg-emerald-600"
+                } active:opacity-80`}
             >
               {awardingThis ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
@@ -511,7 +568,7 @@ export default function TenderDetailsScreen() {
                 {awardingThis
                   ? "جارٍ التنفيذ..."
                   : isAwarded
-                    ? "إلغاء الإسناد"
+                    ? "إلغاء"
                     : "قبول هذا العرض"}
               </Text>
             </Pressable>
@@ -522,7 +579,7 @@ export default function TenderDetailsScreen() {
             tender.chatConversationIds.length > 0 && (
               <Pressable
                 onPress={() => {
-                  const firstChatId = tender.chatConversationIds[0];
+                  const firstChatId = tender?.chatConversationIds?.[0];
                   if (firstChatId) {
                     router.push(`/chat/${firstChatId}`);
                   } else {
@@ -532,7 +589,7 @@ export default function TenderDetailsScreen() {
                     );
                   }
                 }}
-                className="mb-6 mx-1 flex-row items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-blue-600 active:opacity-80"
+                className="flex-row gap-2 justify-center items-center px-4 py-2 mx-1 mb-6 bg-blue-600 rounded-2xl active:opacity-80"
               >
                 <Ionicons
                   name="chatbubble-ellipses-outline"
@@ -556,294 +613,400 @@ export default function TenderDetailsScreen() {
     fetchData,
   ]);
 
+  const galleryImages = useMemo(() => {
+    if (!tender) return [];
+    const imgs = [];
+    if (tender.productMainImage) imgs.push(tender.productMainImage);
+    if (Array.isArray(tender.images)) {
+      imgs.push(...tender.images);
+    }
+    return imgs;
+  }, [tender]);
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <View className="flex-1 bg-gray-50">
-        <View className="flex-1">
-          <View className="pb-6 bg-emerald-600 rounded-b-3xl shadow-md">
-            <View className="px-5 pt-14 pb-6">
-              <View className="flex-row items-center justify-between">
-                <Pressable
-                  onPress={() => router.back()}
-                  className="p-2 rounded-full bg-white/10"
-                  hitSlop={8}
-                >
-                  <Ionicons name="arrow-forward" size={22} color="white" />
-                </Pressable>
-                <View className="flex-1 mr-3 items-end">
-                  <Text className="text-2xl text-white font-cairo-bold">
-                    تفاصيل المناقصة
-                  </Text>
-                  <Text
-                    className="mt-1 text-sm text-emerald-100 font-cairo"
-                    numberOfLines={2}
+      <View style={{ flex: 1, backgroundColor: 'white' }}>
+        <View className="flex-1 bg-gray-50">
+          <View className="flex-1">
+            {/* Header Section */}
+            <View className="z-10 pb-6 bg-emerald-600 rounded-b-3xl shadow-md">
+              <View
+                className="px-5 pb-6"
+                style={{ paddingTop: insets.top + 10 }}
+              >
+                <View className="flex-row gap-4 justify-between items-center">
+
+                  <View className="flex-1 items-end">
+                    <Text className="text-2xl text-white font-cairo-bold">
+                      تفاصيل المناقصة
+                    </Text>
+                    <Text
+                      className="mt-1 text-sm text-emerald-100 font-cairo"
+                      numberOfLines={2}
+                    >
+                      راجع بيانات المناقصة وتابع العروض المقدمة من الموردين
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => router.back()}
+                    className="justify-center items-center w-10 h-10 rounded-full bg-white/20 active:bg-white/30"
+                    hitSlop={8}
                   >
-                    راجع بيانات المناقصة وتابع العروض المقدمة من الموردين
-                  </Text>
+                    <Ionicons name="arrow-back" size={22} color="white" />
+                  </Pressable>
                 </View>
               </View>
             </View>
-          </View>
 
-          <ScrollView
-            style={{ flex: 1, marginTop: -32 }}
-            contentContainerStyle={{
-              paddingTop: 32,
-              paddingHorizontal: 20,
-              paddingBottom: 48,
-            }}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={() => fetchData(true)}
-                colors={["#059669"]}
-                tintColor="#059669"
-              />
-            }
-          >
-            {loading ? (
-              <View className="items-center justify-center py-16">
-                <ActivityIndicator size="large" color="#059669" />
-                <Text className="mt-3 text-sm text-gray-500 font-cairo">
-                  جاري تحميل تفاصيل المناقصة...
-                </Text>
-              </View>
-            ) : (
-              <>
-                {error && (
-                  <View className="px-4 py-3 mb-4 bg-red-50 border border-red-200 rounded-2xl">
-                    <Text className="text-sm text-red-700 font-cairo">
-                      {error}
-                    </Text>
-                    <Pressable
-                      onPress={() => fetchData()}
-                      className="mt-3 self-end px-4 py-2 bg-red-500 rounded-xl active:bg-red-600"
-                    >
-                      <Text className="text-xs text-white font-cairo-semibold">
-                        إعادة المحاولة
+            <ScrollView
+              style={{ flex: 1, marginTop: -32 }}
+              contentContainerStyle={{
+                paddingTop: 32,
+                paddingBottom: 48,
+              }}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => fetchData(true)}
+                  colors={["#059669"]}
+                  tintColor="#059669"
+                />
+              }
+            >
+              {loading ? (
+                <View className="justify-center items-center py-16">
+                  <ActivityIndicator size="large" color="#059669" />
+                  <Text className="mt-3 text-sm text-gray-500 font-cairo">
+                    جاري تحميل تفاصيل المناقصة...
+                  </Text>
+                </View>
+              ) : (
+                <View className="px-5">
+                  {error && (
+                    <View className="px-4 py-3 mb-4 bg-red-50 rounded-2xl border border-red-200">
+                      <Text className="text-sm text-red-700 font-cairo">
+                        {error}
                       </Text>
-                    </Pressable>
-                  </View>
-                )}
+                      <Pressable
+                        onPress={() => fetchData()}
+                        className="self-end px-4 py-2 mt-3 bg-red-500 rounded-xl active:bg-red-600"
+                      >
+                        <Text className="text-xs text-white font-cairo-semibold">
+                          إعادة المحاولة
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
 
-                {!error && tender ? (
-                  <>
-                    <View className="p-5 mb-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
-                      <View className="flex-row justify-between items-start">
-                        <View className="flex-1 mr-3 items-end">
-                          <Text
-                            className="text-lg text-gray-900 font-cairo-bold"
-                            numberOfLines={2}
-                          >
-                            {tender.title || tender.cropName || "مناقصة زراعية"}
-                          </Text>
-                          {tender.status ? (
-                            <Text
-                              className="mt-1 text-xs font-cairo"
-                              style={{
-                                color:
-                                  (tender?.awardedOfferId
-                                    ? "awarded"
-                                    : (tender?.status || "").toLowerCase()) ===
-                                  "open"
-                                    ? "#059669"
-                                    : "#EF4444",
+                  {!error && tender ? (
+                    <>
+                      {/* Card Container */}
+                      <View className="overflow-hidden mt-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
+                        {/* Modern Image Slider */}
+                        {galleryImages.length > 0 && (
+                          <View className="relative bg-gray-100 h-[240px]">
+                            <FlatList
+                              data={galleryImages}
+                              horizontal
+                              pagingEnabled
+                              showsHorizontalScrollIndicator={false}
+                              onMomentumScrollEnd={(event) => {
+                                const slideIndex = Math.ceil(
+                                  event.nativeEvent.contentOffset.x /
+                                  event.nativeEvent.layoutMeasurement.width
+                                );
+                                setActiveSlide(slideIndex);
                               }}
-                            >
-                              الحالة:{" "}
-                              {STATUS_LABELS[
-                                tender?.awardedOfferId
-                                  ? "awarded"
-                                  : (tender?.status || "").toLowerCase()
-                              ] || tender?.status}
+                              renderItem={({ item }) => (
+                                <View style={{ width: SCREEN_WIDTH - 40, height: 240 }}>
+                                  {/* Width = screen width - container padding (20*2) */}
+                                  <ExpoImage
+                                    source={{ uri: item }}
+                                    style={{ width: '100%', height: '100%' }}
+                                    contentFit="cover"
+                                    transition={200}
+                                  />
+                                </View>
+                              )}
+                              keyExtractor={(_, index) => index.toString()}
+                            />
+
+                            {/* Pagination Dots */}
+                            {galleryImages.length > 1 && (
+                              <View className="absolute bottom-3 left-0 right-0 flex-row justify-center gap-1.5">
+                                {galleryImages.map((_, i) => (
+                                  <View
+                                    key={i}
+                                    className={`h-1.5 rounded-full transition-all ${i === activeSlide ? 'w-6 bg-emerald-500' : 'w-1.5 bg-white/60'
+                                      }`}
+                                  />
+                                ))}
+                              </View>
+                            )}
+
+                            {/* Image Counter Badge */}
+                            <View className="absolute top-3 right-3 px-2 py-1 rounded-lg backdrop-blur-sm bg-black/50">
+                              <Text className="text-xs text-white font-cairo-bold">
+                                {activeSlide + 1} / {galleryImages.length}
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+
+                        {/* Card Content */}
+                        <View className="p-5">
+                          <View className="flex-row gap-3 justify-between items-start">
+                            <View className="flex-1 items-end">
+                              <Text
+                                className="text-lg text-gray-900 font-cairo-bold"
+                                numberOfLines={2}
+                              >
+                                {tender.title || tender.cropName || "مناقصة زراعية"}
+                              </Text>
+                              {tender.status ? (
+                                <Text
+                                  className="mt-1 text-xs font-cairo"
+                                  style={{
+                                    color:
+                                      (tender?.awardedOfferId
+                                        ? "awarded"
+                                        : (tender?.status || "").toLowerCase()) ===
+                                        "open"
+                                        ? "#059669"
+                                        : "#EF4444",
+                                  }}
+                                >
+                                  الحالة:{" "}
+                                  {STATUS_LABELS[
+                                    tender?.awardedOfferId
+                                      ? "awarded"
+                                      : (tender?.status || "").toLowerCase()
+                                  ] || tender?.status}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <View className="items-end shrink-0">
+                              <Text className="text-xs text-gray-500 font-cairo">
+                                المحصول
+                              </Text>
+                              <Text
+                                className="text-sm text-gray-800 font-cairo-semibold"
+                                numberOfLines={1}
+                              >
+                                {tender.cropName || "غير محدد"}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {(tender.status || "").toLowerCase() === "awarded" && (
+                            <View className="p-3 mt-4 bg-emerald-50 rounded-xl border border-emerald-200">
+                              <Text className="text-sm text-emerald-800 font-cairo-bold">
+                                تم إسناد هذه المناقصة — مكتملة
+                              </Text>
+                            </View>
+                          )}
+
+
+                          {tender.description ? (
+                            <Text className="mt-4 text-sm leading-6 text-gray-600 font-cairo">
+                              {tender.description}
                             </Text>
                           ) : null}
-                        </View>
-                        <View className="items-end">
-                          <Text className="text-xs text-gray-500 font-cairo">
-                            المحصول
-                          </Text>
-                          <Text
-                            className="text-sm text-gray-800 font-cairo-semibold"
-                            numberOfLines={1}
-                          >
-                            {tender.cropName || "غير محدد"}
-                          </Text>
+
+                          <View className="flex-row gap-3 mt-5">
+                            <StatCard
+                              icon="cube-outline"
+                              label="الكمية المطلوبة"
+                              value={formatNumber(tender.quantity, tender.unit)}
+                            />
+                            <StatCard
+                              icon="cash-outline"
+                              label="الميزانية القصوى"
+                              value={formatCurrency(tender.maxBudget)}
+                            />
+                          </View>
+
+                          <View className="flex-row gap-3 mt-3">
+                            <StatCard
+                              icon="calendar-outline"
+                              label="تاريخ البداية"
+                              value={formatDate(tender.startTime)}
+                            />
+                            <StatCard
+                              icon="hourglass-outline"
+                              label="تاريخ الإغلاق"
+                              value={formatDate(tender.endTime)}
+                            />
+                          </View>
+
+                          {tender.deliveryLocation ? (
+                            <View className="flex-row gap-3 justify-end items-center mt-4">
+                              <View className="flex-1 items-end">
+                                <Text className="text-xs text-gray-500 font-cairo">
+                                  موقع التسليم
+                                </Text>
+                                <Text
+                                  className="text-sm text-gray-800 font-cairo-semibold"
+                                  numberOfLines={2}
+                                >
+                                  {tender.deliveryLocation}
+                                </Text>
+                              </View>
+                              <View className="justify-center items-center w-10 h-10 bg-emerald-50 rounded-2xl shrink-0">
+                                <Ionicons
+                                  name="location-outline"
+                                  size={20}
+                                  color="#047857"
+                                />
+                              </View>
+                            </View>
+                          ) : null}
                         </View>
                       </View>
 
-                      {(tender.status || "").toLowerCase() === "awarded" && (
-                        <View className="p-3 mt-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                          <Text className="text-sm text-emerald-800 font-cairo-bold">
-                            تم إسناد هذه المناقصة — مكتملة
-                          </Text>
+                      {/* Offers Section */}
+                      {isOwner && (
+                        <View className="mb-8">
+                          <View className="flex-row justify-between items-center mb-4">
+                            <Text className="text-lg text-gray-800 font-cairo-bold">
+                              العروض المقدمة
+                            </Text>
+                            {bestOffer ? (
+                              <View className="flex-row gap-2 items-center">
+                                <Ionicons
+                                  name="trophy-outline"
+                                  size={16}
+                                  color="#F59E0B"
+                                />
+                                <Text className="text-sm text-amber-600 font-cairo-semibold">
+                                  أفضل عرض: {formatCurrency(bestOffer._price)}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+
+                          <View className="flex-row flex-wrap gap-2 mb-4">
+                            {SORT_OPTIONS.map((option) => (
+                              <SortPill
+                                key={option.id}
+                                option={option}
+                                active={sortBy === option.id}
+                                onPress={() => setSortBy(option.id)}
+                              />
+                            ))}
+                          </View>
+
+                          {renderOffers}
                         </View>
                       )}
 
-                      {tender.description ? (
-                        <Text className="mt-4 text-sm text-gray-600 font-cairo leading-6">
-                          {tender.description}
-                        </Text>
-                      ) : null}
-
-                      <View className="mt-5 flex-row gap-3">
-                        <StatCard
-                          icon="cube-outline"
-                          label="الكمية المطلوبة"
-                          value={formatNumber(tender.quantity, tender.unit)}
-                        />
-                        <StatCard
-                          icon="cash-outline"
-                          label="الميزانية القصوى"
-                          value={formatCurrency(tender.maxBudget)}
-                        />
-                      </View>
-
-                      <View className="mt-3 flex-row gap-3">
-                        <StatCard
-                          icon="calendar-outline"
-                          label="تاريخ البداية"
-                          value={formatDate(tender.startTime)}
-                        />
-                        <StatCard
-                          icon="hourglass-outline"
-                          label="تاريخ الإغلاق"
-                          value={formatDate(tender.endTime)}
-                        />
-                      </View>
-
-                      {tender.deliveryLocation ? (
-                        <View className="flex-row items-center gap-2 mt-4">
-                          <View className="w-10 h-10 items-center justify-center rounded-2xl bg-emerald-50">
-                            <Ionicons
-                              name="location-outline"
-                              size={20}
-                              color="#047857"
-                            />
-                          </View>
-                          <View className="flex-1">
-                            <Text className="text-xs text-gray-500 font-cairo">
-                              موقع التسليم
-                            </Text>
-                            <Text
-                              className="text-sm text-gray-800 font-cairo-semibold"
-                              numberOfLines={2}
-                            >
-                              {tender.deliveryLocation}
-                            </Text>
-                          </View>
-                        </View>
-                      ) : null}
-                    </View>
-
-                    <View className="mb-8">
-                      <View className="flex-row justify-between items-center mb-4">
-                        <Text className="text-lg text-gray-800 font-cairo-bold">
-                          العروض المقدمة
-                        </Text>
-                        {bestOffer ? (
-                          <View className="flex-row items-center gap-2">
-                            <Ionicons
-                              name="trophy-outline"
-                              size={16}
-                              color="#F59E0B"
-                            />
-                            <Text className="text-sm text-amber-600 font-cairo-semibold">
-                              أفضل عرض: {formatCurrency(bestOffer._price)}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-
-                      <View className="flex-row flex-wrap gap-2 mb-4">
-                        {SORT_OPTIONS.map((option) => (
-                          <SortPill
-                            key={option.id}
-                            option={option}
-                            active={sortBy === option.id}
-                            onPress={() => setSortBy(option.id)}
-                          />
-                        ))}
-                      </View>
-
-                      {renderOffers}
-                    </View>
-
-                    <View className="p-5 bg-white rounded-3xl border border-gray-100 shadow-sm">
-                      <Text className="text-lg text-gray-800 font-cairo-bold">
-                        تقديم عرض جديد
-                      </Text>
-                      <Text className="mt-1 text-sm text-gray-500 font-cairo">
-                        أدخل السعر المقترح وأي تفاصيل إضافية ترغب بمشاركتها
-                      </Text>
-
-                      {isOwner ? (
-                        <View className="p-4 mt-4 bg-yellow-50 border border-yellow-200 rounded-2xl">
-                          <Text className="text-sm text-yellow-800 font-cairo-bold">
-                            لا يمكنك تقديم عرض على مناقصتك الخاصة
+                      {/* New Offer Section */}
+                      {canJoinTender ? (
+                        <View className="p-5 mb-6 bg-white rounded-3xl border border-gray-100 shadow-sm">
+                          <Text className="text-lg text-gray-800 font-cairo-bold">
+                            تقديم عرض جديد
                           </Text>
+                          <Text className="mt-1 text-sm text-gray-500 font-cairo">
+                            أدخل السعر المقترح وأي تفاصيل إضافية ترغب بمشاركتها
+                          </Text>
+
+                          {isOwner ? (
+                            <View className="p-4 mt-4 bg-yellow-50 rounded-2xl border border-yellow-200">
+                              <Text className="text-sm text-center text-yellow-800 font-cairo-bold">
+                                لا يمكنك تقديم عرض على مناقصتك الخاصة
+                              </Text>
+                            </View>
+                          ) : (
+                            <>
+                              <View className="gap-4 mt-4">
+                                <View>
+                                  <Text className="mb-2 text-sm text-gray-600 font-cairo-semibold">
+                                    السعر
+                                  </Text>
+                                  <TextInput
+                                    value={price}
+                                    onChangeText={setPrice}
+                                    keyboardType="numeric"
+                                    placeholder="أدخل السعر المقترح"
+                                    placeholderTextColor="#9CA3AF"
+                                    textAlign="right"
+                                    className="px-4 py-3 w-full text-base text-gray-900 bg-white rounded-2xl border border-gray-200 font-cairo"
+                                  />
+                                </View>
+
+                                <View>
+                                  <Text className="mb-2 text-sm text-gray-600 font-cairo-semibold">
+                                    الوصف (اختياري)
+                                  </Text>
+                                  <TextInput
+                                    value={desc}
+                                    onChangeText={setDesc}
+                                    placeholder="أضف تفاصيل إضافية حول العرض"
+                                    placeholderTextColor="#9CA3AF"
+                                    textAlign="right"
+                                    className="px-4 py-3 w-full text-base text-gray-900 bg-white rounded-2xl border border-gray-200 font-cairo"
+                                    multiline
+                                  />
+                                </View>
+                              </View>
+
+                              <Pressable
+                                onPress={handleSubmitOffer}
+                                disabled={submitting}
+                                className={`flex-row items-center justify-center gap-2 px-4 py-3 mt-5 rounded-2xl ${submitting ? "bg-emerald-400" : "bg-emerald-600"} active:bg-emerald-700`}
+                              >
+                                {submitting ? (
+                                  <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                  <Ionicons name="send" size={18} color="#FFFFFF" />
+                                )}
+                                <Text className="text-base text-white font-cairo-semibold">
+                                  {submitting
+                                    ? "جاري إرسال العرض..."
+                                    : "إرسال العرض الآن"}
+                                </Text>
+                              </Pressable>
+                            </>
+                          )}
                         </View>
                       ) : (
-                        <>
-                          <View className="mt-4 gap-4">
-                            <View>
-                              <Text className="text-sm text-gray-600 font-cairo-semibold mb-2">
-                                السعر
-                              </Text>
-                              <TextInput
-                                value={price}
-                                onChangeText={setPrice}
-                                keyboardType="numeric"
-                                placeholder="أدخل السعر المقترح"
-                                placeholderTextColor="#9CA3AF"
-                                textAlign="right"
-                                className="w-full px-4 py-3 text-base text-gray-900 bg-white border border-gray-200 rounded-2xl font-cairo"
-                              />
-                            </View>
-
-                            <View>
-                              <Text className="text-sm text-gray-600 font-cairo-semibold mb-2">
-                                الوصف (اختياري)
-                              </Text>
-                              <TextInput
-                                value={desc}
-                                onChangeText={setDesc}
-                                placeholder="أضف تفاصيل إضافية حول العرض"
-                                placeholderTextColor="#9CA3AF"
-                                textAlign="right"
-                                className="w-full px-4 py-3 text-base text-gray-900 bg-white border border-gray-200 rounded-2xl font-cairo"
-                                multiline
-                              />
-                            </View>
-                          </View>
-
-                          <Pressable
-                            onPress={handleSubmitOffer}
-                            disabled={submitting}
-                            className={`flex-row items-center justify-center gap-2 px-4 py-3 mt-5 rounded-2xl ${submitting ? "bg-emerald-400" : "bg-emerald-600"} active:bg-emerald-700`}
-                          >
-                            {submitting ? (
-                              <ActivityIndicator size="small" color="#FFFFFF" />
-                            ) : (
-                              <Ionicons name="send" size={18} color="#FFFFFF" />
-                            )}
-                            <Text className="text-base text-white font-cairo-semibold">
-                              {submitting
-                                ? "جاري إرسال العرض..."
-                                : "إرسال العرض الآن"}
-                            </Text>
-                          </Pressable>
-                        </>
+                        <View className="p-5 mb-6">
+                          {/* <Text className="text-center text-gray-500 font-cairo-bold">
+                            ليس لديك صلاحية لتقديم عروض على المناقصات
+                          </Text> */}
+                        </View>
                       )}
-                    </View>
-                  </>
-                ) : null}
-              </>
+                    </>
+                  ) : null}
+                </View>
+              )}
+            </ScrollView>
+
+            {/* Footer Action Button */}
+            {!loading && !error && isOwner && (tender?.status || "").toLowerCase() === "open" && (
+              <View className="px-5 pt-4 pb-4 bg-white border-t border-gray-100 shadow-sm">
+                <Pressable
+                  onPress={handleFinishTender}
+                  disabled={finishing}
+                  className={`flex-row justify-center items-center py-4 rounded-2xl ${finishing ? "bg-gray-100" : "bg-red-50 border border-red-100 active:bg-red-100"
+                    }`}
+                >
+                  {finishing ? (
+                    <ActivityIndicator size="small" color="#EF4444" />
+                  ) : (
+                    <Ionicons name="stop-circle-outline" size={22} color="#EF4444" />
+                  )}
+                  <Text className="ml-2 text-base text-red-600 font-cairo-bold">
+                    {finishing ? "جاري إنهاء المناقصة..." : "إنهاء المناقصة"}
+                  </Text>
+                </Pressable>
+              </View>
             )}
-          </ScrollView>
+          </View>
         </View>
+        {insets.bottom > 0 && <View style={{ height: insets.bottom, backgroundColor: 'white' }} />}
       </View>
     </>
   );

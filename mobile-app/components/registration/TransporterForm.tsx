@@ -1,13 +1,14 @@
 import { submitTransporterDetails } from '@/services/registration';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface TransporterFormProps {
     registrationId: string;
+    scrollViewRef?: React.RefObject<ScrollView | null>;
 }
 
-export function TransporterForm({ registrationId }: TransporterFormProps) {
+export function TransporterForm({ registrationId, scrollViewRef }: TransporterFormProps) {
     const router = useRouter();
     const [accountType, setAccountType] = useState('');
     const [fleetCapacity, setFleetCapacity] = useState('');

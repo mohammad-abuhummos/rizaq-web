@@ -34,4 +34,21 @@ export default [
 
   // Notifications Route
   route("notifications", "routes/notifications.tsx"),
+
+  // Market Analysis Routes
+  route("market-analysis", "routes/market-analysis._index.tsx"),
+  route("market-analysis/comprehensive", "routes/market-analysis.comprehensive.tsx"),
+  route("market-analysis/:productId", "routes/market-analysis.$productId.tsx"),
+
+  // My Activity Route
+  route("my-activity", "routes/my-activity.tsx"),
+
+  // API Reference Route
+  route("api-reference", "routes/api-reference.tsx"),
+
+  // Dashboard Route
+  route("dashboard", "routes/dashboard.tsx"),
+
+  // Reports Route
+  route("reports", "routes/reports.tsx"),
 ] satisfies RouteConfig;

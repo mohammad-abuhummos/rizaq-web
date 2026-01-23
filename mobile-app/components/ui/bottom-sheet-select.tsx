@@ -4,13 +4,12 @@ import {
     Animated,
     Easing,
     Modal,
-    Platform,
     Pressable,
     ScrollView,
     Text,
     TextInput,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,11 +20,16 @@ export type SelectOption<T = string> = {
 };
 
 interface BottomSheetSelectProps<T = string> {
-    label: string;
+    label?: string; // made optional
     placeholder?: string;
-    value: T | null | undefined;
+    isVisible?: boolean; // added
+    onClose?: () => void; // added
+    title?: string; // added
+    selectedOption?: T; // added as alias for value
+    onSelect?: (value: T) => void; // added as alias for onChange
+    value?: T | null | undefined;
     options: SelectOption<T>[];
-    onChange: (value: T) => void;
+    onChange?: (value: T) => void;
     searchable?: boolean;
     required?: boolean;
     disabled?: boolean;
@@ -35,6 +39,11 @@ interface BottomSheetSelectProps<T = string> {
 export function BottomSheetSelect<T = string>({
     label,
     placeholder = 'اختر',
+    isVisible,
+    onClose,
+    title,
+    selectedOption,
+    onSelect,
     value,
     options,
     onChange,
@@ -44,38 +53,49 @@ export function BottomSheetSelect<T = string>({
     error,
 }: BottomSheetSelectProps<T>) {
     const insets = useSafeAreaInsets();
-    const [visible, setVisible] = useState(false);
+    const [internalVisible, setInternalVisible] = useState(false);
+
+    // Controlled vs Uncontrolled visibility
+    const visible = isVisible !== undefined ? isVisible : internalVisible;
+    const finalValue = selectedOption !== undefined ? selectedOption : value;
+    const finalTitle = title || label || placeholder;
+
+    // ... animation refs ...
     const [searchQuery, setSearchQuery] = useState('');
     const slideAnim = useRef(new Animated.Value(1000)).current;
     const fadeAnim = useRef(new Animated.Value(0)).current;
 
-    const selectedOption = options.find((opt) => opt.value === value);
-    const displayText = selectedOption?.label || placeholder;
+    const selectedOpt = options.find((opt) => opt.value === finalValue);
+    const displayText = selectedOpt?.label || placeholder;
 
     const filteredOptions = searchable && searchQuery
         ? options.filter((opt) =>
-              opt.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              opt.description?.toLowerCase().includes(searchQuery.toLowerCase())
-          )
+            opt.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            opt.description?.toLowerCase().includes(searchQuery.toLowerCase())
+        )
         : options;
 
     const openSheet = useCallback(() => {
         if (disabled) return;
-        setVisible(true);
+        setInternalVisible(true);
         setSearchQuery('');
     }, [disabled]);
 
     const closeSheet = useCallback(() => {
-        setVisible(false);
+        if (onClose) {
+            onClose();
+        }
+        setInternalVisible(false);
         setSearchQuery('');
-    }, []);
+    }, [onClose]);
 
     const handleSelect = useCallback(
         (selectedValue: T) => {
-            onChange(selectedValue);
+            if (onSelect) onSelect(selectedValue);
+            if (onChange) onChange(selectedValue);
             closeSheet();
         },
-        [onChange, closeSheet]
+        [onChange, onSelect, closeSheet]
     );
 
     useEffect(() => {
@@ -114,75 +134,79 @@ export function BottomSheetSelect<T = string>({
 
     return (
         <>
-            {/* Trigger Button */}
-            <View style={{ marginBottom: 12 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <Text
+            {/* Trigger Button - Only render if not controlled externally (i.e. no isVisible prop) */}
+            {isVisible === undefined && (
+                <View style={{ marginBottom: 12 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        {label && (
+                            <Text
+                                style={{
+                                    color: '#374151',
+                                    fontFamily: 'Cairo-SemiBold',
+                                    fontSize: 15,
+                                }}
+                            >
+                                {label}
+                                {required && <Text style={{ color: '#dc2626' }}> *</Text>}
+                            </Text>
+                        )}
+                    </View>
+
+                    <TouchableOpacity
+                        onPress={openSheet}
+                        disabled={disabled}
                         style={{
-                            color: '#374151',
-                            fontFamily: 'Cairo-SemiBold',
-                            fontSize: 15,
+                            paddingVertical: 14,
+                            paddingHorizontal: 16,
+                            backgroundColor: disabled ? '#f9fafb' : 'white',
+                            borderRadius: 12,
+                            borderWidth: error ? 2 : 1,
+                            borderColor: error ? '#ef4444' : finalValue ? '#16A34A' : '#d1d5db',
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            shadowColor: '#000',
+                            shadowOffset: { width: 0, height: 1 },
+                            shadowOpacity: 0.05,
+                            shadowRadius: 2,
+                            elevation: 1,
                         }}
                     >
-                        {label}
-                        {required && <Text style={{ color: '#dc2626' }}> *</Text>}
-                    </Text>
+                        <Text
+                            style={{
+                                flex: 1,
+                                fontFamily: finalValue ? 'Cairo-SemiBold' : 'Cairo-Regular',
+                                fontSize: 15,
+                                textAlign: 'right',
+                                color: finalValue ? '#1f2937' : '#9CA3AF',
+                            }}
+                            numberOfLines={1}
+                        >
+                            {displayText}
+                        </Text>
+                        <Ionicons
+                            name="chevron-down"
+                            size={20}
+                            color={disabled ? '#9CA3AF' : finalValue ? '#16A34A' : '#6b7280'}
+                            style={{ marginLeft: 8 }}
+                        />
+                    </TouchableOpacity>
+
+                    {error && (
+                        <Text
+                            style={{
+                                marginTop: 6,
+                                fontSize: 13,
+                                color: '#dc2626',
+                                fontFamily: 'Cairo-Regular',
+                                textAlign: 'right',
+                            }}
+                        >
+                            {error}
+                        </Text>
+                    )}
                 </View>
-
-                <TouchableOpacity
-                    onPress={openSheet}
-                    disabled={disabled}
-                    style={{
-                        paddingVertical: 14,
-                        paddingHorizontal: 16,
-                        backgroundColor: disabled ? '#f9fafb' : 'white',
-                        borderRadius: 12,
-                        borderWidth: error ? 2 : 1,
-                        borderColor: error ? '#ef4444' : value ? '#16A34A' : '#d1d5db',
-                        flexDirection: 'row',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.05,
-                        shadowRadius: 2,
-                        elevation: 1,
-                    }}
-                >
-                    <Text
-                        style={{
-                            flex: 1,
-                            fontFamily: value ? 'Cairo-SemiBold' : 'Cairo-Regular',
-                            fontSize: 15,
-                            textAlign: 'right',
-                            color: value ? '#1f2937' : '#9CA3AF',
-                        }}
-                        numberOfLines={1}
-                    >
-                        {displayText}
-                    </Text>
-                    <Ionicons
-                        name="chevron-down"
-                        size={20}
-                        color={disabled ? '#9CA3AF' : value ? '#16A34A' : '#6b7280'}
-                        style={{ marginLeft: 8 }}
-                    />
-                </TouchableOpacity>
-
-                {error && (
-                    <Text
-                        style={{
-                            marginTop: 6,
-                            fontSize: 13,
-                            color: '#dc2626',
-                            fontFamily: 'Cairo-Regular',
-                            textAlign: 'right',
-                        }}
-                    >
-                        {error}
-                    </Text>
-                )}
-            </View>
+            )}
 
             {/* Bottom Sheet Modal */}
             <Modal
@@ -278,7 +302,7 @@ export function BottomSheetSelect<T = string>({
                                     color: '#111827',
                                 }}
                             >
-                                {label}
+                                {finalTitle}
                             </Text>
 
                             <View style={{ width: 40 }} />
@@ -358,7 +382,7 @@ export function BottomSheetSelect<T = string>({
                                 </View>
                             ) : (
                                 filteredOptions.map((option, index) => {
-                                    const isSelected = option.value === value;
+                                    const isSelected = option.value === finalValue;
                                     return (
                                         <TouchableOpacity
                                             key={`${option.value}-${index}`}

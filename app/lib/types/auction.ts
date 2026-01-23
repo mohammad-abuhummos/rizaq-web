@@ -44,6 +44,7 @@ export interface OpenAuction {
      * Product main image URL
      */
     productMainImage?: string | null;
+    productImageUrl?: string | null;
     /**
      * Product card color in hex format (e.g., #FF0000)
      */
@@ -98,6 +99,35 @@ export interface UpdateAuctionDto {
     // Optionally support server-side extended fields if accepted
     auctionTitle?: string | null;
     auctionDescription?: string | null;
+}
+
+export interface BidWithAuctionDetailsDto {
+    bidId: number;
+    auctionId: number;
+    bidderUserId: number;
+    bidAmount: number;
+    currentPrice: number;
+    createdAt: string;
+    auctionTitle: string;
+    auctionDescription: string;
+    auctionStatus: string;
+    auctionStartTime: string;
+    auctionEndTime: string;
+    auctionStartingPrice: number;
+    auctionMinIncrement: number;
+    auctionCurrentPrice: number;
+    auctionWinnerUserId: number | null;
+    productId: number;
+    productNameAr: string;
+    productNameEn: string;
+    productImageUrl: string | null;
+    cropId: number;
+    cropName: string;
+    cropQuantity: number;
+    cropUnit: string;
+    sellerUserId: number;
+    sellerName: string;
+    auctionImages: string[];
 }
 
 

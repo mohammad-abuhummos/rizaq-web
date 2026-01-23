@@ -10,6 +10,8 @@ export interface DirectListing {
     maxOrderQty?: number | null;
     location?: string | null;
     status?: string | null;
+    images?: string[];
+    productMainImage?: string;
 }
 
 export interface CreateListingDto {

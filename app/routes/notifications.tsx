@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router';
-import { Header } from '~/components/Header';
+import { PageLayout } from '~/components/PageLayout';
 import {
   type StoredNotification,
   getStoredNotifications,
@@ -112,10 +112,7 @@ export default function NotificationsPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      <Header />
-
-      <div className="w-full px-4 py-8">
+    <PageLayout>
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -232,8 +229,7 @@ export default function NotificationsPage() {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </PageLayout>
   );
 }
 

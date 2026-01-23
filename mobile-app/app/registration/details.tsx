@@ -5,8 +5,8 @@ import { getRegistrationId, getSelectedRole } from '@/storage/registration-stora
 import type { UserRole } from '@/types/registration';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 const ROLE_TITLES = {
     farmer: 'بيانات المزارع',
@@ -17,10 +17,26 @@ const ROLE_TITLES = {
 export default function DetailsScreen() {
     const [registrationId, setRegistrationId] = useState<string | null>(null);
     const [role, setRole] = useState<UserRole | null>(null);
+    const [keyboardVisible, setKeyboardVisible] = useState(false);
+    const scrollViewRef = useRef<ScrollView>(null);
 
     useEffect(() => {
         getRegistrationId().then(setRegistrationId);
         getSelectedRole().then(setRole);
+    }, []);
+
+    useEffect(() => {
+        const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+            setKeyboardVisible(true);
+        });
+        const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+            setKeyboardVisible(false);
+        });
+
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
     }, []);
 
     if (!role) {
@@ -42,9 +58,19 @@ export default function DetailsScreen() {
             <Stack.Screen options={{ headerShown: false }} />
             <KeyboardAvoidingView
                 className="flex-1 bg-white"
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
             >
-                <ScrollView className="flex-1" contentContainerStyle={{ padding: 24 }}>
+                <ScrollView
+                    ref={scrollViewRef}
+                    className="flex-1"
+                    contentContainerStyle={{
+                        padding: 24,
+                        paddingBottom: keyboardVisible ? 300 : 24
+                    }}
+                    keyboardShouldPersistTaps="handled"
+                    showsVerticalScrollIndicator={false}
+                >
                     {/* Header */}
                     <View className="flex-row-reverse items-center justify-end mb-8 mt-12">
                         <Text
@@ -58,9 +84,9 @@ export default function DetailsScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    {role === 'farmer' && registrationId && <FarmerForm registrationId={registrationId} />}
-                    {role === 'trader' && registrationId && <TraderForm registrationId={registrationId} />}
-                    {role === 'transporter' && registrationId && <TransporterForm registrationId={registrationId} />}
+                    {role === 'farmer' && registrationId && <FarmerForm registrationId={registrationId} scrollViewRef={scrollViewRef} />}
+                    {role === 'trader' && registrationId && <TraderForm registrationId={registrationId} scrollViewRef={scrollViewRef} />}
+                    {role === 'transporter' && registrationId && <TransporterForm registrationId={registrationId} scrollViewRef={scrollViewRef} />}
                 </ScrollView>
             </KeyboardAvoidingView>
         </>

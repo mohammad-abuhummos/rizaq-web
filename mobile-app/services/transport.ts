@@ -1,16 +1,17 @@
 // services/transport.ts
 
 import type {
-  TransportProvider,
-  CreateTransportProviderDto,
-  Vehicle,
-  CreateVehicleDto,
-  TransportRequest,
-  CreateTransportRequestDto,
-  TransportOffer,
   CreateTransportOfferDto,
-  TransportPriceRequest,
+  CreateTransportProviderDto,
+  CreateTransportRequestDto,
+  CreateVehicleDto,
   NegotiationRequest,
+  TransportOffer,
+  TransportPriceRequest,
+  TransportProvider,
+  TransportRequest,
+  TransportRequestsResponse,
+  Vehicle,
 } from '@/types/transport';
 
 import { http } from '@/utils/http';
@@ -61,6 +62,10 @@ export async function createTransportRequest(dto: CreateTransportRequestDto) {
 
 export async function getTransportRequests() {
   return http.get<TransportRequest[]>('/transport/requests');
+}
+
+export async function getTransportRequestsPaginated(page = 1, pageSize = 20) {
+  return http.get<TransportRequestsResponse>(`api/transport/requests?page=${page}&pageSize=${pageSize}`);
 }
 
 export async function getTransportRequestById(requestId: number) {

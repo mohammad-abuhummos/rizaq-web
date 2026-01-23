@@ -15,7 +15,7 @@ import { http } from '@/utils/http';
 
 // Listings
 export function listDirectListings() {
-    return http.get<DirectListing[]>('/api/direct/listings');
+    return http.get<DirectListing[]>('/api/direct/listings/filtered?status=active&sortBy=createdAt&sortOrder=desc&page=1&pageSize=20');
 }
 
 export function getDirectListing(id: number) {

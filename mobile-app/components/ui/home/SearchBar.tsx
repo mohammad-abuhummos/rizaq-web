@@ -2,9 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
     TextInput,
-    TouchableOpacity,
     View,
-    ViewStyle,
+    ViewStyle
 } from 'react-native';
 
 export interface SearchBarProps {
@@ -54,12 +53,7 @@ export const SearchBar = ({
             </View>
             {/* Left: Menu/List button */}
 
-            <TouchableOpacity
-                onPress={handleSearchPress}
-                activeOpacity={0.7}
-                className="bg-emerald-700 w-11 h-11 rounded-xl items-center justify-center ring-2 ring-cyan-300">
-                <Ionicons name="list" size={22} color="#fff" />
-            </TouchableOpacity>
+
 
         </View>
     );

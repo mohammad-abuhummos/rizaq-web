@@ -7,12 +7,18 @@ export interface Tender {
     quantity?: number | null;
     unit?: string | null;
     maxBudget?: number | null;
-    deliveryFrom?: string | null; // ISO date-time
-    deliveryTo?: string | null;   // ISO date-time
+    deliveryFrom?: string | null;
+    deliveryTo?: string | null;
+    productMainImage?: string | null;
+    images?: string[] | null;
     deliveryLocation?: string | null;
     startTime?: string | null;    // ISO date-time
     endTime?: string | null;      // ISO date-time
     status?: string | null;
+    createdByUserId?: number | null;
+    awardedOfferId?: number | null;
+    awardedOfferIds?: number[] | null;
+    chatConversationIds?: number[] | null;
 }
 
 export interface CreateTenderDto {
@@ -28,6 +34,5 @@ export interface CreateTenderDto {
     deliveryLocation?: string | null;
     startTime: string;    // ISO date-time
     endTime: string;      // ISO date-time
+    imageUrls?: string[] | null;
 }
-
-

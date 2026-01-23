@@ -3,15 +3,16 @@ import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Modal, Platform, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, Platform, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface FarmerFormProps {
     registrationId: string;
+    scrollViewRef?: React.RefObject<ScrollView | null>;
 }
 
 const PACKAGING_OPTIONS = ['صندوق', 'كيس', 'قفص / صندوق خشبي'];
 
-export function FarmerForm({ registrationId }: FarmerFormProps) {
+export function FarmerForm({ registrationId, scrollViewRef }: FarmerFormProps) {
     const router = useRouter();
     const [nationality, setNationality] = useState('');
     // kept for backward-compatibility of UI layout earlier; replaced by picker

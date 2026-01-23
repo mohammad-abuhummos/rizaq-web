@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { Header } from '~/components/Header';
+import { PageLayout } from '~/components/PageLayout';
 import { getOpenAuctions } from '~/lib/services/auction';
 import type { OpenAuction } from '~/lib/types/auction';
 import { AuctionCard } from '~/components/home/AuctionCard';
@@ -23,7 +23,10 @@ export default function AuctionsIndex() {
       setLoading(true);
       try {
         const res = await getOpenAuctions();
-        const auctionData = Array.isArray(res.data) ? res.data : [];
+        // Handle new API response structure: { success: true, data: { items: [...] } }
+        const data = res.data;
+        const items = data?.items ?? (Array.isArray(data) ? data : []);
+        const auctionData = Array.isArray(items) ? items : [];
         
         // Calculate pagination manually since API might not support it
         const total = auctionData.length;
@@ -138,22 +141,19 @@ export default function AuctionsIndex() {
 
   if (loading) {
      return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
+      <PageLayout>
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
         </div>
-      </div>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      <Header />
-      
+    <>
       {/* Notification Permission Prompt */}
       <NotificationPermissionPrompt trigger="auction" />
-      <div className="w-full px-4 py-8">
+      <PageLayout>
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
           <div>
@@ -205,8 +205,8 @@ export default function AuctionsIndex() {
             {renderPagination()}
           </>
         )}
-      </div>
-    </div>
+      </PageLayout>
+    </>
   );
 }
 

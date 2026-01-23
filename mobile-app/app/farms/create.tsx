@@ -1,5 +1,6 @@
 import { BottomSheetSelect, SelectOption } from '@/components/ui/bottom-sheet-select';
 import { createFarm } from '@/services/farm';
+import { listAreas, listCities, listGovernorates } from '@/services/location';
 import { getAuthUser } from '@/storage/auth-storage';
 import type { CreateFarmDto } from '@/types/farm';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,10 +30,13 @@ export default function CreateFarmScreen() {
     const [name, setName] = useState<string>('');
     const [country, setCountry] = useState<string>('');
     const [governorate, setGovernorate] = useState<string>('');
+    const [governorateId, setGovernorateId] = useState<number | null>(null);
     const [city, setCity] = useState<string>('');
+    const [cityId, setCityId] = useState<number | null>(null);
     const [village, setVillage] = useState<string>('');
     const [street] = useState<string>('');
     const [area, setArea] = useState<string>('');
+    const [areaId, setAreaId] = useState<number | null>(null);
     const [district] = useState<string>('');
     const [latitude] = useState<string>('');
     const [longitude] = useState<string>('');
@@ -41,11 +45,17 @@ export default function CreateFarmScreen() {
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
+    const [governorateOptions, setGovernorateOptions] = useState<SelectOption<number>[]>([]);
+    const [cityOptions, setCityOptions] = useState<SelectOption<number>[]>([]);
+    const [areaOptions, setAreaOptions] = useState<SelectOption<number>[]>([]);
+    const [loadingGovernorates, setLoadingGovernorates] = useState<boolean>(false);
+    const [loadingCities, setLoadingCities] = useState<boolean>(false);
+    const [loadingAreas, setLoadingAreas] = useState<boolean>(false);
 
     const scrollViewRef = useRef<ScrollView | null>(null);
     const fieldLayouts = useRef<Partial<Record<FieldKey, number>>>({});
 
-    const fieldOrder: FieldKey[] = ['name', 'country', 'governorate', 'city', 'village', 'area', 'landOwnershipType'];
+    const fieldOrder: FieldKey[] = ['name', 'country', 'governorate', 'city', 'area', 'village', 'landOwnershipType'];
 
     const clearFieldError = (field: FieldKey) => {
         setFieldErrors((prev) => {
@@ -75,10 +85,10 @@ export default function CreateFarmScreen() {
 
         if (!name.trim()) newErrors.name = requiredMessage;
         if (!country) newErrors.country = requiredMessage;
-        if (!governorate.trim()) newErrors.governorate = requiredMessage;
-        if (!city.trim()) newErrors.city = requiredMessage;
+        if (!governorateId) newErrors.governorate = requiredMessage;
+        if (!cityId) newErrors.city = requiredMessage;
         if (!village.trim()) newErrors.village = requiredMessage;
-        if (!area.trim()) newErrors.area = requiredMessage;
+        if (!areaId) newErrors.area = requiredMessage;
         if (!landOwnershipType) newErrors.landOwnershipType = requiredMessage;
 
         setFieldErrors(newErrors);
@@ -102,6 +112,110 @@ export default function CreateFarmScreen() {
         load();
     }, []);
 
+    useEffect(() => {
+        const loadGovernorates = async () => {
+            setLoadingGovernorates(true);
+            try {
+                const res = await listGovernorates();
+                const data = (res as any)?.data ?? res;
+                const options: SelectOption<number>[] = Array.isArray(data)
+                    ? data.map((item) => ({
+                        label: item.nameAr || item.nameEn || `#${item.governorateId}`,
+                        value: item.governorateId,
+                        description: item.nameEn,
+                    }))
+                    : [];
+                setGovernorateOptions(options);
+            } catch (e: any) {
+                Alert.alert('خطأ', e?.message || 'فشل في تحميل المحافظات');
+            } finally {
+                setLoadingGovernorates(false);
+            }
+        };
+
+        loadGovernorates();
+    }, []);
+
+    const fetchCities = async (selectedGovernorateId: number) => {
+        setLoadingCities(true);
+        try {
+            const res = await listCities(selectedGovernorateId);
+            const data = (res as any)?.data ?? res;
+            const options: SelectOption<number>[] = Array.isArray(data)
+                ? data.map((item) => ({
+                    label: item.nameAr || item.nameEn || `#${item.cityId}`,
+                    value: item.cityId,
+                    description: item.nameEn,
+                }))
+                : [];
+            setCityOptions(options);
+        } catch (e: any) {
+            Alert.alert('خطأ', e?.message || 'فشل في تحميل المدن');
+        } finally {
+            setLoadingCities(false);
+        }
+    };
+
+    const fetchAreas = async (selectedGovernorateId: number, selectedCityId: number) => {
+        setLoadingAreas(true);
+        try {
+            const res = await listAreas(selectedGovernorateId, selectedCityId);
+            const data = (res as any)?.data ?? res;
+            const options: SelectOption<number>[] = Array.isArray(data)
+                ? data.map((item) => ({
+                    label: item.nameAr || item.nameEn || `#${item.areaId}`,
+                    value: item.areaId,
+                    description: item.nameEn,
+                }))
+                : [];
+            setAreaOptions(options);
+        } catch (e: any) {
+            Alert.alert('خطأ', e?.message || 'فشل في تحميل المناطق');
+        } finally {
+            setLoadingAreas(false);
+        }
+    };
+
+    const handleGovernorateChange = (selectedId: number) => {
+        setGovernorateId(selectedId);
+        const selected = governorateOptions.find((opt) => opt.value === selectedId);
+        setGovernorate(selected?.label || '');
+        clearFieldError('governorate');
+
+        setCity('');
+        setCityId(null);
+        setCityOptions([]);
+        setArea('');
+        setAreaId(null);
+        setAreaOptions([]);
+
+        if (selectedId) {
+            fetchCities(selectedId);
+        }
+    };
+
+    const handleCityChange = (selectedId: number) => {
+        setCityId(selectedId);
+        const selected = cityOptions.find((opt) => opt.value === selectedId);
+        setCity(selected?.label || '');
+        clearFieldError('city');
+
+        setArea('');
+        setAreaId(null);
+        setAreaOptions([]);
+
+        if (governorateId) {
+            fetchAreas(governorateId, selectedId);
+        }
+    };
+
+    const handleAreaChange = (selectedId: number) => {
+        setAreaId(selectedId);
+        const selected = areaOptions.find((opt) => opt.value === selectedId);
+        setArea(selected?.label || '');
+        clearFieldError('area');
+    };
+
     const onSubmit = async () => {
         if (!userId) {
             Alert.alert('خطأ', 'المستخدم غير موجود');
@@ -117,10 +231,13 @@ export default function CreateFarmScreen() {
             name: name.trim(),
             country: country || "",
             governorate: governorate.trim() || "",
+            governorateId: governorateId ?? null,
             city: city.trim() || "",
+            cityId: cityId ?? null,
             village: village.trim() || "",
             street: street.trim() || "",
             area: area.trim() || "",
+            areaId: areaId ?? null,
             district: district.trim() || "",
             latitude: latitude ? Number(latitude) : 0,
             longitude: longitude ? Number(longitude) : 0,
@@ -265,7 +382,6 @@ export default function CreateFarmScreen() {
                         <View
                             className="mb-4 bg-white p-4 rounded-xl"
                             style={styles.card}
-                            onLayout={handleFieldLayout('governorate')}
                         >
                             <View className="flex-row items-center mb-3">
                                 <Ionicons name="location-outline" size={20} color="#059669" />
@@ -274,57 +390,61 @@ export default function CreateFarmScreen() {
                                 </Text>
                             </View>
 
-                            <View className="mb-3">
-                                <Text className="mb-2 text-gray-600 text-sm" style={{ fontFamily: 'Cairo-Regular' }}>
-                                    المحافظة
-                                </Text>
-                                <TextInput
-                                    value={governorate}
-                                    onChangeText={(value) => {
-                                        setGovernorate(value);
-                                        clearFieldError('governorate');
-                                    }}
-                                    placeholder="مثال: دمشق"
-                                    placeholderTextColor="#9CA3AF"
-                                    className="p-3 rounded-lg bg-gray-50"
-                                    style={[
-                                        { fontFamily: 'Cairo-Regular', textAlign: 'right', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-                                        fieldErrors.governorate && { borderColor: '#dc2626', backgroundColor: '#fef2f2' },
-                                    ]}
+                            <View onLayout={handleFieldLayout('governorate')}>
+                                <BottomSheetSelect<number>
+                                    label="المحافظة"
+                                    placeholder={loadingGovernorates ? 'جاري تحميل المحافظات...' : 'اختر المحافظة'}
+                                    value={governorateId ?? undefined}
+                                    options={governorateOptions}
+                                    onChange={handleGovernorateChange}
+                                    required
+                                    disabled={loadingGovernorates}
+                                    searchable
+                                    error={fieldErrors.governorate}
                                 />
-                                {!!fieldErrors.governorate && (
-                                    <Text style={styles.errorText}>
-                                        {fieldErrors.governorate}
-                                    </Text>
-                                )}
                             </View>
 
-                            <View className="mb-3">
-                                <Text className="mb-2 text-gray-600 text-sm" style={{ fontFamily: 'Cairo-Regular' }}>
-                                    المدينة
-                                </Text>
-                                <TextInput
-                                    value={city}
-                                    onChangeText={(value) => {
-                                        setCity(value);
-                                        clearFieldError('city');
-                                    }}
-                                    placeholder="مثال: الغوطة"
-                                    placeholderTextColor="#9CA3AF"
-                                    className="p-3 rounded-lg bg-gray-50"
-                                    style={[
-                                        { fontFamily: 'Cairo-Regular', textAlign: 'right', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-                                        fieldErrors.city && { borderColor: '#dc2626', backgroundColor: '#fef2f2' },
-                                    ]}
+                            <View onLayout={handleFieldLayout('city')}>
+                                <BottomSheetSelect<number>
+                                    label="المدينة"
+                                    placeholder={
+                                        !governorateId
+                                            ? 'اختر المحافظة أولاً'
+                                            : loadingCities
+                                                ? 'جاري تحميل المدن...'
+                                                : 'اختر المدينة'
+                                    }
+                                    value={cityId ?? undefined}
+                                    options={cityOptions}
+                                    onChange={handleCityChange}
+                                    required
+                                    disabled={!governorateId || loadingCities}
+                                    searchable
+                                    error={fieldErrors.city}
                                 />
-                                {!!fieldErrors.city && (
-                                    <Text style={styles.errorText}>
-                                        {fieldErrors.city}
-                                    </Text>
-                                )}
                             </View>
 
-                            <View className="mb-0">
+                            <View onLayout={handleFieldLayout('area')}>
+                                <BottomSheetSelect<number>
+                                    label="المنطقة"
+                                    placeholder={
+                                        !cityId
+                                            ? 'اختر المدينة أولاً'
+                                            : loadingAreas
+                                                ? 'جاري تحميل المناطق...'
+                                                : 'اختر المنطقة'
+                                    }
+                                    value={areaId ?? undefined}
+                                    options={areaOptions}
+                                    onChange={handleAreaChange}
+                                    required
+                                    disabled={!cityId || loadingAreas}
+                                    searchable
+                                    error={fieldErrors.area}
+                                />
+                            </View>
+
+                            <View className="mb-0" onLayout={handleFieldLayout('village')}>
                                 <Text className="mb-2 text-gray-600 text-sm" style={{ fontFamily: 'Cairo-Regular' }}>
                                     القرية
                                 </Text>
@@ -345,45 +465,6 @@ export default function CreateFarmScreen() {
                                 {!!fieldErrors.village && (
                                     <Text style={styles.errorText}>
                                         {fieldErrors.village}
-                                    </Text>
-                                )}
-                            </View>
-                        </View>
-
-                        {/* Area & Ownership Card */}
-                        <View
-                            className="mb-4 bg-white p-4 rounded-xl"
-                            style={styles.card}
-                            onLayout={handleFieldLayout('area')}
-                        >
-                            <View className="flex-row items-center mb-3">
-                                <Ionicons name="resize-outline" size={20} color="#059669" />
-                                <Text className="mr-2 text-gray-700" style={{ fontFamily: 'Cairo-SemiBold', fontSize: 16 }}>
-                                    تفاصيل المزرعة
-                                </Text>
-                            </View>
-
-                            <View className="mb-3">
-                                <Text className="mb-2 text-gray-600 text-sm" style={{ fontFamily: 'Cairo-Regular' }}>
-                                    المساحة
-                                </Text>
-                                <TextInput
-                                    value={area}
-                                    onChangeText={(value) => {
-                                        setArea(value);
-                                        clearFieldError('area');
-                                    }}
-                                    placeholder="مثال: 10 هكتار"
-                                    placeholderTextColor="#9CA3AF"
-                                    className="p-3 rounded-lg bg-gray-50"
-                                    style={[
-                                        { fontFamily: 'Cairo-Regular', textAlign: 'right', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb' },
-                                        fieldErrors.area && { borderColor: '#dc2626', backgroundColor: '#fef2f2' },
-                                    ]}
-                                />
-                                {!!fieldErrors.area && (
-                                    <Text style={styles.errorText}>
-                                        {fieldErrors.area}
                                     </Text>
                                 )}
                             </View>

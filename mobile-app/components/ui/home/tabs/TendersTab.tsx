@@ -3,9 +3,10 @@ import { listOpenTenders } from "@/services/tender";
 import type { Tender } from "@/types/tender";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Animated,
+  Dimensions,
   FlatList,
   Image,
   Pressable,
@@ -14,18 +15,9 @@ import {
 } from "react-native";
 import type { CategoryFilterState } from "../types";
 
-const MAX_ITEMS_TO_SHOW = 3;
+const MAX_ITEMS_TO_SHOW = 100;
+const CARD_WIDTH = Dimensions.get('window').width * 0.75;
 
-const TENDERS_IMAGES = [
-  "https://images.pexels.com/photos/1437582/pexels-photo-1437582.jpeg?auto=compress&cs=tinysrgb&w=600",
-  "https://images.pexels.com/photos/296230/pexels-photo-296230.jpeg?auto=compress&cs=tinysrgb&w=600",
-  "https://images.pexels.com/photos/1769277/pexels-photo-1769277.jpeg?auto=compress&cs=tinysrgb&w=600",
-  "https://images.pexels.com/photos/1437586/pexels-photo-1437586.jpeg?auto=compress&cs=tinysrgb&w=600",
-  "https://images.pexels.com/photos/3917465/pexels-photo-3917465.jpeg?auto=compress&cs=tinysrgb&w=600",
-];
-
-const getTenderImage = (index: number) =>
-  TENDERS_IMAGES[index % TENDERS_IMAGES.length];
 
 const formatNumber = (value: number | null | undefined) => {
   if (value === null || value === undefined) {
@@ -46,13 +38,13 @@ const formatNumber = (value: number | null | undefined) => {
 
 const formatDate = (value: string | null | undefined) => {
   if (!value) {
-    return "-";
+    return "لا يوجد معلومات";
   }
 
   try {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) {
-      return "-";
+      return "لا يوجد معلومات";
     }
     return date.toLocaleDateString("ar-EG", {
       year: "numeric",
@@ -60,7 +52,7 @@ const formatDate = (value: string | null | undefined) => {
       day: "numeric",
     });
   } catch {
-    return "-";
+    return "لا يوجد معلومات";
   }
 };
 
@@ -76,18 +68,40 @@ export async function fetchOpenTenders(): Promise<Tender[]> {
 const TenderCard: React.FC<{
   tender: Tender;
   onPress: () => void;
-  imageUrl: string;
+  imageUrl: string | null | undefined;
 }> = ({ tender, onPress, imageUrl }) => {
   const title = tender.title || tender.cropName || "مناقصة زراعية";
   const unitLabel = tender.unit ? `${tender.unit}` : "";
 
+  const [imageSource, setImageSource] = useState<any>(null);
+
+  useEffect(() => {
+    if (imageUrl && typeof imageUrl === 'string' && imageUrl.trim().length > 0) {
+      // Check if it's a valid URL format
+      try {
+        new URL(imageUrl);
+        setImageSource({ uri: imageUrl });
+      } catch {
+        // Not a valid URL, use placeholder
+        setImageSource(require("@/assets/app/placeholder.png"));
+      }
+    } else {
+      setImageSource(require("@/assets/app/placeholder.png"));
+    }
+  }, [imageUrl]);
+
+  const handleImageError = () => {
+    setImageSource(require("@/assets/app/placeholder.png"));
+  };
+
   return (
-    <View className="overflow-hidden mb-4 bg-white rounded-3xl border border-gray-100 shadow-sm">
+    <View className="overflow-hidden mb-4 bg-white rounded-3xl border border-gray-100 shadow-sm" style={{ width: CARD_WIDTH, minHeight: 420 }}>
       <View className="relative">
         <Image
-          source={{ uri: imageUrl }}
+          source={imageSource}
           className="w-full h-44"
           resizeMode="cover"
+          onError={handleImageError}
         />
         <View className="absolute top-3 right-3 px-3 py-1.5 bg-emerald-600/90 rounded-full">
           <Text className="text-xs text-white font-cairo-semibold">
@@ -103,91 +117,97 @@ const TenderCard: React.FC<{
         ) : null}
       </View>
 
-      <View className="p-4 gap-4">
-        <View className="gap-1">
-          <Text
-            className="text-lg text-gray-900 font-cairo-bold"
-            numberOfLines={1}
-          >
-            {title}
-          </Text>
-          {tender.cropName ? (
+      <View className="p-4 flex-1 flex-col justify-between" style={{ minHeight: 300 }}>
+        <View className="gap-4">
+          <View className="gap-1" style={{ minHeight: 44 }}>
             <Text
-              className="text-sm text-gray-500 font-cairo"
+              className="text-lg text-gray-900 font-cairo-bold"
               numberOfLines={1}
             >
-              المحصول: {tender.cropName}
+              {title}
             </Text>
-          ) : null}
+            <View style={{ minHeight: 20 }}>
+              {tender.cropName ? (
+                <Text
+                  className="text-sm text-gray-500 font-cairo"
+                  numberOfLines={1}
+                >
+                  المحصول: {tender.cropName}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          <View className="flex-row gap-3">
+            <View className="flex-1 px-3 py-2 bg-amber-50 rounded-2xl border border-amber-100">
+              <View className="flex-row items-center gap-2 mb-1">
+                <Ionicons name="cube-outline" size={18} color="#B45309" />
+                <Text className="text-xs text-amber-700 font-cairo-semibold">
+                  الكمية المطلوبة
+                </Text>
+              </View>
+              <Text className="text-base text-amber-900 font-cairo-bold">
+                {formatNumber(tender.quantity)} {unitLabel}
+              </Text>
+            </View>
+
+            <View className="flex-1 px-3 py-2 bg-amber-50 rounded-2xl border border-amber-100">
+              <View className="flex-row items-center gap-2 mb-1">
+                <Ionicons name="cash-outline" size={18} color="#B45309" />
+                <Text className="text-xs text-amber-700 font-cairo-semibold">
+                  الميزانية القصوى
+                </Text>
+              </View>
+              <Text className="text-base text-amber-900 font-cairo-bold">
+                {formatNumber(tender.maxBudget)} ل.س
+              </Text>
+            </View>
+          </View>
+
+          <View className="flex-row gap-3">
+            <View className="flex-1 flex-row items-center gap-2 px-3 py-2 bg-gray-50 rounded-2xl border border-gray-100">
+              <Ionicons name="calendar-outline" size={18} color="#374151" />
+              <View className="gap-0.5">
+                <Text className="text-xs text-gray-500 font-cairo-semibold">
+                  بداية التقديم
+                </Text>
+                <Text className="text-sm text-gray-800 font-cairo-semibold">
+                  {formatDate(tender.startTime)}
+                </Text>
+              </View>
+            </View>
+
+            <View className="flex-1 flex-row items-center gap-2 px-3 py-2 bg-gray-50 rounded-2xl border border-gray-100">
+              <Ionicons name="hourglass-outline" size={18} color="#374151" />
+              <View className="gap-0.5">
+                <Text className="text-xs text-gray-500 font-cairo-semibold">
+                  نهاية التقديم
+                </Text>
+                <Text className="text-sm text-gray-800 font-cairo-semibold">
+                  {formatDate(tender.endTime)}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View className="flex-row items-center gap-2" style={{ minHeight: 24 }}>
+            {tender.deliveryLocation ? (
+              <>
+                <Ionicons name="location-outline" size={18} color="#6B7280" />
+                <Text className="text-sm text-gray-500 font-cairo">
+                  موقع التسليم:{" "}
+                  <Text className="text-gray-800 font-cairo-semibold">
+                    {tender.deliveryLocation}
+                  </Text>
+                </Text>
+              </>
+            ) : null}
+          </View>
         </View>
-
-        <View className="flex-row gap-3">
-          <View className="flex-1 px-3 py-2 bg-amber-50 rounded-2xl border border-amber-100">
-            <View className="flex-row items-center gap-2 mb-1">
-              <Ionicons name="cube-outline" size={18} color="#B45309" />
-              <Text className="text-xs text-amber-700 font-cairo-semibold">
-                الكمية المطلوبة
-              </Text>
-            </View>
-            <Text className="text-base text-amber-900 font-cairo-bold">
-              {formatNumber(tender.quantity)} {unitLabel}
-            </Text>
-          </View>
-
-          <View className="flex-1 px-3 py-2 bg-amber-50 rounded-2xl border border-amber-100">
-            <View className="flex-row items-center gap-2 mb-1">
-              <Ionicons name="cash-outline" size={18} color="#B45309" />
-              <Text className="text-xs text-amber-700 font-cairo-semibold">
-                الميزانية القصوى
-              </Text>
-            </View>
-            <Text className="text-base text-amber-900 font-cairo-bold">
-              {formatNumber(tender.maxBudget)} ل.س
-            </Text>
-          </View>
-        </View>
-
-        <View className="flex-row gap-3">
-          <View className="flex-1 flex-row items-center gap-2 px-3 py-2 bg-gray-50 rounded-2xl border border-gray-100">
-            <Ionicons name="calendar-outline" size={18} color="#374151" />
-            <View className="gap-0.5">
-              <Text className="text-xs text-gray-500 font-cairo-semibold">
-                بداية التقديم
-              </Text>
-              <Text className="text-sm text-gray-800 font-cairo-semibold">
-                {formatDate(tender.startTime)}
-              </Text>
-            </View>
-          </View>
-
-          <View className="flex-1 flex-row items-center gap-2 px-3 py-2 bg-gray-50 rounded-2xl border border-gray-100">
-            <Ionicons name="hourglass-outline" size={18} color="#374151" />
-            <View className="gap-0.5">
-              <Text className="text-xs text-gray-500 font-cairo-semibold">
-                نهاية التقديم
-              </Text>
-              <Text className="text-sm text-gray-800 font-cairo-semibold">
-                {formatDate(tender.endTime)}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {tender.deliveryLocation ? (
-          <View className="flex-row items-center gap-2">
-            <Ionicons name="location-outline" size={18} color="#6B7280" />
-            <Text className="text-sm text-gray-500 font-cairo">
-              موقع التسليم:{" "}
-              <Text className="text-gray-800 font-cairo-semibold">
-                {tender.deliveryLocation}
-              </Text>
-            </Text>
-          </View>
-        ) : null}
 
         <Pressable
           onPress={onPress}
-          className="flex-row justify-center items-center gap-2 px-4 py-3 bg-amber-500 rounded-2xl active:bg-amber-600"
+          className="flex-row justify-center items-center gap-2 px-4 py-3 bg-amber-500 rounded-2xl active:bg-amber-600 mt-4"
           hitSlop={4}
         >
           <Ionicons name="document-text-outline" size={18} color="#FFFFFF" />
@@ -195,6 +215,49 @@ const TenderCard: React.FC<{
             عرض تفاصيل المناقصة
           </Text>
         </Pressable>
+      </View>
+    </View>
+  );
+};
+
+const SkeletonTenderCard = () => {
+  const opacity = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 0.7,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0.3,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, [opacity]);
+
+  return (
+    <View className="overflow-hidden mb-4 bg-white rounded-3xl border border-gray-100 shadow-sm" style={{ width: Dimensions.get('window').width * 0.75, minHeight: 520 }}>
+      <Animated.View className="h-44 bg-gray-200" style={{ opacity }} />
+      <View className="p-4 gap-4">
+        <View className="gap-2">
+          <Animated.View className="h-6 w-3/4 bg-gray-200 rounded" style={{ opacity }} />
+          <Animated.View className="h-4 w-1/2 bg-gray-200 rounded" style={{ opacity }} />
+        </View>
+        <View className="flex-row gap-3">
+          <Animated.View className="flex-1 h-16 bg-gray-200 rounded-2xl" style={{ opacity }} />
+          <Animated.View className="flex-1 h-16 bg-gray-200 rounded-2xl" style={{ opacity }} />
+        </View>
+        <View className="flex-row gap-3">
+          <Animated.View className="flex-1 h-14 bg-gray-200 rounded-2xl" style={{ opacity }} />
+          <Animated.View className="flex-1 h-14 bg-gray-200 rounded-2xl" style={{ opacity }} />
+        </View>
+        <Animated.View className="h-4 w-2/3 bg-gray-200 rounded" style={{ opacity }} />
+        <Animated.View className="h-12 w-full bg-gray-200 rounded-2xl" style={{ opacity }} />
       </View>
     </View>
   );
@@ -242,6 +305,7 @@ export const TendersTab: React.FC<TendersTabProps> = ({
         tender.cropName,
         tender.deliveryLocation,
         tender.status,
+        tender.productMainImage,
       ];
       const haystacks = fields
         .map((value) => normalizeText(value))
@@ -286,8 +350,24 @@ export const TendersTab: React.FC<TendersTabProps> = ({
 
   if (loading) {
     return (
-      <View className="items-center py-12">
-        <ActivityIndicator size="large" color="#F59E0B" />
+      <View>
+        <View className="flex-row justify-between items-center mb-4">
+          <Text className="text-xl text-gray-800 font-cairo-bold">
+            أحدث المناقصات المفتوحة
+          </Text>
+        </View>
+        <FlatList
+          data={[1, 2, 3]}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(item) => item.toString()}
+          contentContainerStyle={{ paddingHorizontal: 8, flexDirection: "row-reverse" }}
+          renderItem={() => (
+            <View style={{ marginRight: 12 }}>
+              <SkeletonTenderCard />
+            </View>
+          )}
+        />
       </View>
     );
   }
@@ -333,10 +413,13 @@ export const TendersTab: React.FC<TendersTabProps> = ({
         <Text className="text-xl text-gray-800 font-cairo-bold">
           أحدث المناقصات المفتوحة
         </Text>
-        {/* <View className="flex-row items-center gap-1">
-                    <Ionicons name="document-outline" size={18} color="#B45309" />
-                    <Text className="text-sm text-amber-700 font-cairo-semibold">فرصة للتوريد</Text>
-                </View> */}
+        <Pressable
+          onPress={withAuth(() => { router.push("/tenders" as any) })}
+          className="flex-row gap-1.5 items-center bg-amber-50 px-3 py-1.5 rounded-full active:bg-amber-100"
+        >
+          <Text className="text-xs text-amber-700 font-cairo-bold">عرض الكل</Text>
+          <Ionicons name="arrow-back" size={12} color="#B45309" />
+        </Pressable>
       </View>
 
       <FlatList
@@ -344,6 +427,25 @@ export const TendersTab: React.FC<TendersTabProps> = ({
         horizontal
         showsHorizontalScrollIndicator={false}
         keyExtractor={(item) => item.tenderId.toString()}
+        ListFooterComponent={() => (
+          !shouldCategoryFilter && !hasSearch && tenders.length > 5 ? (
+            <Pressable
+              onPress={withAuth(() => { router.push("/tenders" as any) })}
+              style={{ width: Dimensions.get('window').width * 0.75 * 0.6 }}
+              className="h-[420px] ml-4 mr-2 bg-amber-50/50 rounded-3xl border-2 border-dashed border-amber-200 justify-center items-center active:bg-amber-100/50"
+            >
+              <View className="items-center p-6">
+                <View className="w-14 h-14 bg-amber-100 rounded-full items-center justify-center mb-3 shadow-sm">
+                  <Ionicons name="grid-outline" size={24} color="#B45309" />
+                </View>
+                <Text className="text-amber-800 font-cairo-bold text-lg mb-1">عرض الكل</Text>
+                <Text className="text-amber-600/80 font-cairo text-xs text-center">
+                  شاهد {tenders.length - 5} مناقصات إضافية
+                </Text>
+              </View>
+            </Pressable>
+          ) : null
+        )}
         renderItem={({ item, index }) => {
           const handlePress = withAuth(() => {
             router.push({
@@ -356,13 +458,13 @@ export const TendersTab: React.FC<TendersTabProps> = ({
             <View style={{ marginRight: 12 }}>
               <TenderCard
                 tender={item}
-                imageUrl={getTenderImage(index)}
+                imageUrl={item.productMainImage || null}
                 onPress={handlePress}
               />
             </View>
           );
         }}
-        contentContainerStyle={{ paddingHorizontal: 8 ,flexDirection: 'row-reverse' }}
+        contentContainerStyle={{ paddingHorizontal: 8, flexDirection: 'row-reverse' }}
       />
 
       {tenders.length > MAX_ITEMS_TO_SHOW ? (

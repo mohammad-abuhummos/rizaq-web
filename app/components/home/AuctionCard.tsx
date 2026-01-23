@@ -116,7 +116,7 @@ export function AuctionCard({ auction, index = 0 }: AuctionCardProps) {
   const [isFavorite, setIsFavorite] = useState(false);
   const [isLoadingFavorite, setIsLoadingFavorite] = useState(false);
   
-  const mainImage = auction.productMainImage || (auction.images && auction.images[0]);
+  const mainImage = auction.productImageUrl || (auction.images && auction.images[0]);
   const currentPrice = auction.currentPrice || auction.startingPrice;
   const location = auction.location || "محافظة دمشق"; // Fallback as seen in design
   const quantity = auction.quantity ? `${auction.quantity} ${auction.unit || 'كغ'}` : '500 كغ'; // Fallback

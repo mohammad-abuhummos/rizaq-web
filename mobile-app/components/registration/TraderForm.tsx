@@ -1,13 +1,14 @@
 import { submitTraderDetails } from '@/services/registration';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface TraderFormProps {
     registrationId: string;
+    scrollViewRef?: React.RefObject<ScrollView | null>;
 }
 
-export function TraderForm({ registrationId }: TraderFormProps) {
+export function TraderForm({ registrationId, scrollViewRef }: TraderFormProps) {
     const router = useRouter();
     const [companyName, setCompanyName] = useState('');
     const [companyEmail, setCompanyEmail] = useState('');
@@ -19,6 +20,8 @@ export function TraderForm({ registrationId }: TraderFormProps) {
     const [canImport, setCanImport] = useState(true);
     const [canExport, setCanExport] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const taxNumberInputY = useRef<number>(0);
+    const licenseNumberInputY = useRef<number>(0);
 
     const onSubmit = async () => {
         if (!companyName || !companyEmail || !companyPhone) {
@@ -55,7 +58,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
         <View>
             {/* Company Name */}
             <View className="mb-6">
-                <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                     اسم الشركة
                     <Text className="text-red-500">*</Text>
                 </Text>
@@ -64,7 +67,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                     placeholderTextColor="#D1D5DB"
                     value={companyName}
                     onChangeText={setCompanyName}
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
+                    className="px-4 py-4 text-base text-right bg-white rounded-lg border border-gray-300"
                     style={{ fontFamily: 'Cairo-Regular' }}
                     textAlign="right"
                 />
@@ -72,7 +75,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
 
             {/* Company Email */}
             <View className="mb-6">
-                <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                     البريد الإلكتروني للشركة
                     <Text className="text-red-500">*</Text>
                 </Text>
@@ -83,7 +86,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                     onChangeText={setCompanyEmail}
                     keyboardType="email-address"
                     autoCapitalize="none"
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
+                    className="px-4 py-4 text-base text-right bg-white rounded-lg border border-gray-300"
                     style={{ fontFamily: 'Cairo-Regular' }}
                     textAlign="right"
                 />
@@ -91,7 +94,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
 
             {/* Company Phone */}
             <View className="mb-6">
-                <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                     هاتف الشركة
                     <Text className="text-red-500">*</Text>
                 </Text>
@@ -101,7 +104,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                     value={companyPhone}
                     onChangeText={setCompanyPhone}
                     keyboardType="phone-pad"
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
+                    className="px-4 py-4 text-base text-right bg-white rounded-lg border border-gray-300"
                     style={{ fontFamily: 'Cairo-Regular' }}
                     textAlign="right"
                 />
@@ -109,7 +112,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
 
             {/* Activity */}
             <View className="mb-6">
-                <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+                <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                     النشاط التجاري
                 </Text>
                 <TextInput
@@ -117,15 +120,20 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                     placeholderTextColor="#D1D5DB"
                     value={activity}
                     onChangeText={setActivity}
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
+                    className="px-4 py-4 text-base text-right bg-white rounded-lg border border-gray-300"
                     style={{ fontFamily: 'Cairo-Regular' }}
                     textAlign="right"
                 />
             </View>
 
             {/* Tax Number */}
-            <View className="mb-6">
-                <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+            <View 
+                className="mb-6"
+                onLayout={(event) => {
+                    taxNumberInputY.current = event.nativeEvent.layout.y;
+                }}
+            >
+                <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                     الرقم الضريبي
                 </Text>
                 <TextInput
@@ -133,15 +141,30 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                     placeholderTextColor="#D1D5DB"
                     value={taxNumber}
                     onChangeText={setTaxNumber}
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
+                    onFocus={() => {
+                        if (scrollViewRef?.current) {
+                            setTimeout(() => {
+                                scrollViewRef.current?.scrollTo({
+                                    y: Math.max(0, taxNumberInputY.current - 150),
+                                    animated: true,
+                                });
+                            }, 300);
+                        }
+                    }}
+                    className="px-4 py-4 text-base text-right bg-white rounded-lg border border-gray-300"
                     style={{ fontFamily: 'Cairo-Regular' }}
                     textAlign="right"
                 />
             </View>
 
             {/* License Number */}
-            <View className="mb-6">
-                <Text className="text-base mb-2 text-left" style={{ fontFamily: 'Cairo-Regular' }}>
+            <View 
+                className="mb-6"
+                onLayout={(event) => {
+                    licenseNumberInputY.current = event.nativeEvent.layout.y;
+                }}
+            >
+                <Text className="mb-2 text-base text-left" style={{ fontFamily: 'Cairo-Regular' }}>
                     رقم الترخيص
                 </Text>
                 <TextInput
@@ -149,17 +172,27 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                     placeholderTextColor="#D1D5DB"
                     value={licenseNumber}
                     onChangeText={setLicenseNumber}
-                    className="border border-gray-300 rounded-lg px-4 py-4 text-right text-base bg-white"
+                    onFocus={() => {
+                        if (scrollViewRef?.current) {
+                            setTimeout(() => {
+                                scrollViewRef.current?.scrollTo({
+                                    y: Math.max(0, licenseNumberInputY.current - 150),
+                                    animated: true,
+                                });
+                            }, 300);
+                        }
+                    }}
+                    className="px-4 py-4 text-base text-right bg-white rounded-lg border border-gray-300"
                     style={{ fontFamily: 'Cairo-Regular' }}
                     textAlign="right"
                 />
             </View>
 
             {/* Can Buy Switch */}
-            {/* <View className="mb-6 flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-lg bg-white">
+            {/* <View className="flex-row-reverse justify-between items-center px-4 py-4 mb-6 bg-white rounded-lg border border-gray-300">
                 <View className="flex-row-reverse items-center">
                     <Ionicons name="cart" size={20} color="#065f46" />
-                    <Text className="text-base mr-2" style={{ fontFamily: 'Cairo-Regular' }}>
+                    <Text className="mr-2 text-base" style={{ fontFamily: 'Cairo-Regular' }}>
                         يمكنه الشراء
                     </Text>
                 </View>
@@ -172,10 +205,10 @@ export function TraderForm({ registrationId }: TraderFormProps) {
             </View> */}
 
             {/* Can Import Switch */}
-            {/* <View className="mb-6 flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-lg bg-white">
+            {/* <View className="flex-row-reverse justify-between items-center px-4 py-4 mb-6 bg-white rounded-lg border border-gray-300">
                 <View className="flex-row-reverse items-center">
                     <Ionicons name="download" size={20} color="#065f46" />
-                    <Text className="text-base mr-2" style={{ fontFamily: 'Cairo-Regular' }}>
+                    <Text className="mr-2 text-base" style={{ fontFamily: 'Cairo-Regular' }}>
                         يمكنه الاستيراد
                     </Text>
                 </View>
@@ -188,10 +221,10 @@ export function TraderForm({ registrationId }: TraderFormProps) {
             </View> */}
 
             {/* Can Export Switch */}
-            {/* <View className="mb-8 flex-row-reverse items-center justify-between px-4 py-4 border border-gray-300 rounded-lg bg-white">
+            {/* <View className="flex-row-reverse justify-between items-center px-4 py-4 mb-8 bg-white rounded-lg border border-gray-300">
                 <View className="flex-row-reverse items-center">
                     <Ionicons name="cloud-upload-outline" size={20} color="#065f46" />
-                    <Text className="text-base mr-2" style={{ fontFamily: 'Cairo-Regular' }}>
+                    <Text className="mr-2 text-base" style={{ fontFamily: 'Cairo-Regular' }}>
                         يمكنه التصدير
                     </Text>
                 </View>
@@ -209,7 +242,7 @@ export function TraderForm({ registrationId }: TraderFormProps) {
                 onPress={onSubmit}
                 disabled={submitting}
             >
-                <Text className="text-white text-center text-lg font-bold" style={{ fontFamily: 'Cairo-SemiBold' }}>
+                <Text className="text-lg font-bold text-center text-white" style={{ fontFamily: 'Cairo-SemiBold' }}>
                     {submitting ? 'جاري الحفظ...' : 'حفظ ومتابعة'}
                 </Text>
             </TouchableOpacity>

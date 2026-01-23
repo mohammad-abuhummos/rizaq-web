@@ -5,8 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function FarmsListScreen() {
+    const insets = useSafeAreaInsets();
     const [farms, setFarms] = useState<Farm[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
     const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -155,7 +157,7 @@ export default function FarmsListScreen() {
     return (
         <View className="flex-1 bg-gray-50">
             {/* Header */}
-            <View className="px-5 pt-14 pb-6 bg-white border-b border-gray-100">
+            <View className="px-5 pb-6 bg-white border-b border-gray-100" style={{ paddingTop: insets.top + 20 }}>
                 <Text className="mb-4 text-2xl text-center text-gray-900" style={{ fontFamily: 'Cairo-Bold' }}>
                     مزارعي
                 </Text>

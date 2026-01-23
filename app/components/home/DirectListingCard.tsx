@@ -63,7 +63,7 @@ export function DirectListingCard({ listing, index = 0 }: DirectListingCardProps
   const [isFavorite, setIsFavorite] = useState(false);
   const [isLoadingFavorite, setIsLoadingFavorite] = useState(false);
   
-  const mainImage = listing.productMainImage || (listing.images && listing.images[0]);
+  const mainImage = listing.productImageUrl || (listing.images && listing.images[0]);
   const location = listing.location || "محافظة دمشق";
   const quantity = listing.availableQty ? `${listing.availableQty} ${listing.unit || 'كغ'}` : '0 كغ';
   const title = listing.title || listing.cropName || 'عرض للبيع المباشر';

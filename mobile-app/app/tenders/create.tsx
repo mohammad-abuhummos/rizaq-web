@@ -1,5 +1,6 @@
-import { getCropsByFarm } from '@/services/crop';
-import { listFarmsByUser } from '@/services/farm';
+import { BottomSheetSelect } from '@/components/ui/bottom-sheet-select';
+import { ImageUploader } from '@/components/ui/ImageUploader';
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 import type { Product } from '@/services/product';
 import { listProducts } from '@/services/product';
 import { createTender } from '@/services/tender';
@@ -7,12 +8,23 @@ import { getAuthUser } from '@/storage/auth-storage';
 import type { CreateTenderDto } from '@/types/tender';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, LayoutChangeEvent, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 export default function CreateTenderScreen() {
-    const { createdFarmId } = useLocalSearchParams<{ createdFarmId?: string }>();
+    const { canCreateTender, loading: permsLoading } = useUserPermissions();
+    const scrollViewRef = useRef<ScrollView>(null);
+    const fieldLayouts = useRef<Partial<Record<keyof CreateTenderDto, number>>>({});
+
+    useEffect(() => {
+        if (!permsLoading && !canCreateTender) {
+            Alert.alert("غير مصرح", "ليس لديك صلاحية لإنشاء مناقصة", [
+                { text: "حسناً", onPress: () => router.back() },
+            ]);
+        }
+    }, [canCreateTender, permsLoading]);
+
     const [form, setForm] = useState<CreateTenderDto>({
         title: '',
         description: '',
@@ -26,19 +38,21 @@ export default function CreateTenderScreen() {
         deliveryLocation: '',
         startTime: new Date().toISOString(),
         endTime: new Date(Date.now() + 86400000).toISOString(),
+        imageUrls: [],
     });
+
+    // Validation State
+    const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof CreateTenderDto, string>>>({});
+
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [products, setProducts] = useState<Product[]>([]);
     const [loadingProducts, setLoadingProducts] = useState(true);
-    const [userId, setUserId] = useState<number | null>(null);
-    const [farms, setFarms] = useState<any[]>([]);
-    const [selectedFarm, setSelectedFarm] = useState<any | null>(null);
-    const [crops, setCrops] = useState<any[]>([]);
-    const [selectedCrop, setSelectedCrop] = useState<any | null>(null);
 
     type DatePickerField = 'deliveryFrom' | 'deliveryTo' | 'startTime' | 'endTime' | null;
     const [showDatePicker, setShowDatePicker] = useState<DatePickerField>(null);
+
+    // Dates State
     const [deliveryFromDate, setDeliveryFromDate] = useState<Date>(new Date());
     const [deliveryToDate, setDeliveryToDate] = useState<Date>(new Date(Date.now() + 86400000));
     const [startTimeDate, setStartTimeDate] = useState<Date>(new Date());
@@ -59,69 +73,20 @@ export default function CreateTenderScreen() {
         })();
     }, []);
 
-    useEffect(() => {
-        getAuthUser().then((u: any) => {
-            const id = u?.userId || u?.id;
-            setUserId(typeof id === 'number' ? id : parseInt(id, 10));
-        });
-    }, []);
-
-    useEffect(() => {
-        const loadFarms = async () => {
-            if (!userId) return;
-            try {
-                const res = await listFarmsByUser(userId);
-                const data = (res as any)?.data ?? res;
-                if (Array.isArray(data)) setFarms(data);
-            } catch (e: any) {
-                setError(e?.message || 'فشل في تحميل المزارع');
-            }
-        };
-        loadFarms();
-    }, [userId]);
-
-    useEffect(() => {
-        let cancelled = false;
-        const loadCrops = async () => {
-            if (!selectedFarm?.farmLandId && !selectedFarm?.id && !selectedFarm?.farmId) {
-                if (!cancelled) setCrops([]);
-                return;
-            }
-            const farmId = selectedFarm?.farmLandId || selectedFarm?.id || selectedFarm?.farmId;
-            try {
-                const res = await getCropsByFarm(Number(farmId));
-                const data = (res as any)?.data ?? res;
-                if (!cancelled && Array.isArray(data)) setCrops(data);
-            } catch (e: any) {
-                if (!cancelled) setError(e?.message || 'فشل في تحميل المحاصيل');
-            }
-        };
-        loadCrops();
-        return () => { cancelled = true; };
-    }, [selectedFarm]);
-
-    const appliedParamSelectRef = useRef(false);
-    useEffect(() => {
-        if (appliedParamSelectRef.current) return;
-        if (!createdFarmId) return;
-        if (!farms.length) return;
-        const f = farms.find((x: any) => {
-            const fid = x?.farmLandId || x?.id || x?.farmId;
-            return String(fid) === String(createdFarmId);
-        });
-        if (f) {
-            setSelectedFarm(f);
-            appliedParamSelectRef.current = true;
-        }
-    }, [farms, createdFarmId]);
-
     const onChange = (key: keyof CreateTenderDto, value: string) => {
         setForm((f) => ({ ...f, [key]: value }));
+        // Clear error when user types
+        if (fieldErrors[key]) {
+            setFieldErrors(prev => ({ ...prev, [key]: undefined }));
+        }
     };
 
     const onNumber = (key: keyof CreateTenderDto, value: string) => {
         const num = Number(value);
         setForm((f) => ({ ...f, [key]: (isNaN(num) ? 0 : num) as any }));
+        if (fieldErrors[key]) {
+            setFieldErrors(prev => ({ ...prev, [key]: undefined }));
+        }
     };
 
     const handleDateChange = (field: Exclude<DatePickerField, null>, event: any, selectedDate?: Date) => {
@@ -137,13 +102,20 @@ export default function CreateTenderScreen() {
     };
 
     const openAndroidDateTimePicker = (field: Exclude<DatePickerField, null>) => {
-        const currentValue = field === 'deliveryFrom' ? deliveryFromDate
-            : field === 'deliveryTo' ? deliveryToDate
-                : field === 'startTime' ? startTimeDate
-                    : endTimeDate;
+        const currentValue =
+            field === 'deliveryFrom' ? deliveryFromDate :
+                field === 'deliveryTo' ? deliveryToDate :
+                    field === 'startTime' ? startTimeDate :
+                        endTimeDate;
+
+        let minimumDate = new Date();
+        if (field === 'deliveryTo') minimumDate = deliveryFromDate;
+        if (field === 'endTime') minimumDate = startTimeDate;
+
         DateTimePickerAndroid.open({
             value: currentValue,
             mode: 'date',
+            minimumDate: minimumDate,
             onChange: (event, selectedDate) => {
                 if (event.type !== 'set' || !selectedDate) return;
                 const datePart = selectedDate;
@@ -174,19 +146,71 @@ export default function CreateTenderScreen() {
         });
     };
 
+    const handleFieldLayout = (field: keyof CreateTenderDto) => (event: LayoutChangeEvent) => {
+        fieldLayouts.current[field] = event.nativeEvent.layout.y;
+    };
+
+    const scrollToField = (field: keyof CreateTenderDto) => {
+        const position = fieldLayouts.current[field];
+        if (typeof position === 'number' && scrollViewRef.current) {
+            scrollViewRef.current.scrollTo({
+                y: Math.max(position - 50, 0), // Scroll a bit above the field
+                animated: true
+            });
+        }
+    };
+
+    const validate = (): boolean => {
+        const errors: Partial<Record<keyof CreateTenderDto, string>> = {};
+
+        // Define field order for scrolling priority
+        const fieldOrder: (keyof CreateTenderDto)[] = [
+            'productId',
+            'title',
+            'description',
+            'quantity',
+            'unit',
+            'maxBudget',
+            'deliveryLocation',
+            'deliveryFrom',
+            'deliveryTo'
+        ];
+
+        if (!form.productId) errors.productId = 'يرجى اختيار المنتج';
+        if (!form.title) errors.title = 'يرجى إدخال العنوان';
+        if (!form.description) errors.description = 'يرجى إدخال الوصف';
+        if (!form.quantity) errors.quantity = 'يرجى إدخال الكمية';
+        if (!form.unit) errors.unit = 'يرجى إدخال الوحدة';
+        if (!form.maxBudget) errors.maxBudget = 'يرجى إدخال الميزانية';
+        if (!form.deliveryLocation) errors.deliveryLocation = 'يرجى إدخال موقع التسليم';
+
+        // Dates are always set in state, but logic check is good
+        // (deliveryFrom/To are dates now, so simple check might be redundant if defaulting to now)
+
+        setFieldErrors(errors);
+
+        if (Object.keys(errors).length > 0) {
+            // Find the first field with an error based on the UI order
+            const firstErrorField = fieldOrder.find(field => errors[field]);
+            if (firstErrorField) {
+                scrollToField(firstErrorField);
+            }
+            return false;
+        }
+
+        return true;
+    };
+
     const submit = async () => {
-        if (!form.productId || !form.quantity) {
-            Alert.alert('حقول مطلوبة', 'المنتج والكمية مطلوبة');
+        if (!validate()) {
             return;
         }
-        if (!selectedCrop) {
-            Alert.alert('حقول مطلوبة', 'يرجى اختيار المحصول');
-            return;
-        }
+
         if (deliveryToDate <= deliveryFromDate) {
-            Alert.alert('وقت غير صالح', 'يجب أن يكون تاريخ التسليم إلى بعد تاريخ التسليم من');
+            Alert.alert('وقت غير صالح', 'يجب أن يكون وقت نهاية التسليم بعد وقت البداية');
             return;
         }
+
         if (endTimeDate <= startTimeDate) {
             Alert.alert('وقت غير صالح', 'يجب أن يكون وقت نهاية المناقصة بعد وقت البداية');
             return;
@@ -196,17 +220,15 @@ export default function CreateTenderScreen() {
         try {
             const auth = await getAuthUser<{ userId?: number }>();
             const createdBy = auth?.userId;
-            const cropName = (selectedCrop?.name || selectedCrop?.product?.nameAr || selectedCrop?.product?.nameEn || '');
+
             const payload: any = {
                 ...form,
-                cropName,
                 deliveryFrom: deliveryFromDate.toISOString(),
                 deliveryTo: deliveryToDate.toISOString(),
                 startTime: startTimeDate.toISOString(),
                 endTime: endTimeDate.toISOString(),
             };
-            // Optionally send cropId for backends that accept it
-            payload.cropId = Number(selectedCrop?.cropId || selectedCrop?.id);
+
             const res = await createTender(createdBy, payload);
             const tender = (res as any)?.data ?? res;
             Alert.alert('نجح', 'تم إنشاء المناقصة');
@@ -220,6 +242,12 @@ export default function CreateTenderScreen() {
             setSubmitting(false);
         }
     };
+
+    const productOptions = products.map(p => ({
+        label: p.nameAr || p.nameEn || `#${p.productId}`,
+        value: p.productId,
+        description: p.description || undefined
+    }));
 
     return (
         <>
@@ -242,21 +270,21 @@ export default function CreateTenderScreen() {
                             <Ionicons name="arrow-forward" size={24} color="white" />
                         </Pressable>
                         <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 24, color: 'white', fontFamily: 'Cairo-Bold', textAlign: 'right' }}>
+                            <Text style={{ fontSize: 24, color: 'white', fontFamily: 'Cairo-Bold', textAlign: 'left' }}>
                                 إنشاء مناقصة جديدة
                             </Text>
-                            <Text style={{ fontSize: 14, color: '#dcfce7', marginTop: 4, fontFamily: 'Cairo-Regular', textAlign: 'right' }}>
-                                اختر المنتج والمحصول وأكمل التفاصيل
+                            <Text style={{ fontSize: 14, color: '#dcfce7', marginTop: 4, fontFamily: 'Cairo-Regular', textAlign: 'left' }}>
+                                املأ بيانات المناقصة والصور
                             </Text>
                         </View>
                     </View>
                 </View>
 
-                <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 80 }}>
+                <ScrollView ref={scrollViewRef} contentContainerStyle={{ padding: 16, paddingBottom: 80 }}>
                     {/* Error */}
                     {!!error && (
                         <View style={{ padding: 12, marginBottom: 12, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 12 }}>
-                            <Text style={{ color: '#b91c1c', fontFamily: 'Cairo-Regular', textAlign: 'right' }}>{error}</Text>
+                            <Text style={{ color: '#b91c1c', fontFamily: 'Cairo-Regular', textAlign: 'left' }}>{error}</Text>
                         </View>
                     )}
 
@@ -266,157 +294,117 @@ export default function CreateTenderScreen() {
                             <View style={{ justifyContent: 'center', alignItems: 'center', marginLeft: 8, width: 32, height: 32, backgroundColor: '#16A34A', borderRadius: 16 }}>
                                 <Text style={{ color: 'white', fontFamily: 'Cairo-Bold' }}>١</Text>
                             </View>
-                            <Text style={{ fontSize: 18, color: '#1f2937', fontFamily: 'Cairo-SemiBold', textAlign: 'right' }}>
-                                اختر المنتج *
+                            <Text style={{ fontSize: 18, color: '#1f2937', fontFamily: 'Cairo-SemiBold', textAlign: 'left' }}>
+                                تفاصيل المنتج *
                             </Text>
                         </View>
+
                         {loadingProducts ? (
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <ActivityIndicator color="#16A34A" />
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' }}>
                                 <Text style={{ marginRight: 8, fontFamily: 'Cairo-Regular', color: '#4b5563' }}>جاري التحميل...</Text>
+                                <ActivityIndicator color="#16A34A" />
                             </View>
                         ) : (
-                            <View style={{ gap: 8 }}>
-                                {products.map((p) => {
-                                    const selected = p.productId === form.productId;
-                                    const name = p.nameAr || p.nameEn || `#${p.productId}`;
-                                    return (
-                                        <Pressable
-                                            key={String(p.productId)}
-                                            onPress={() => setForm((f) => ({ ...f, productId: p.productId }))}
-                                            style={{
-                                                padding: 12,
-                                                borderRadius: 12,
-                                                borderWidth: 2,
-                                                backgroundColor: selected ? '#f0fdf4' : 'white',
-                                                borderColor: selected ? '#16A34A' : '#d1d5db'
-                                            }}
-                                        >
-                                            <Text style={{ color: selected ? '#14532d' : '#374151', fontFamily: selected ? 'Cairo-Bold' : 'Cairo-Regular', textAlign: 'right' }}>{name}</Text>
-                                        </Pressable>
-                                    );
-                                })}
-                            </View>
-                        )}
-                    </View>
-
-                    {/* Step 2: Farm & Crop */}
-                    <View style={{ marginBottom: 24 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                            <View style={{ justifyContent: 'center', alignItems: 'center', marginLeft: 8, width: 32, height: 32, backgroundColor: '#2563eb', borderRadius: 16 }}>
-                                <Text style={{ color: 'white', fontFamily: 'Cairo-Bold' }}>٢</Text>
-                            </View>
-                            <Text style={{ fontSize: 18, color: '#1f2937', fontFamily: 'Cairo-SemiBold', textAlign: 'right' }}>
-                                اختر المزرعة والمحصول *
-                            </Text>
-                        </View>
-
-                        {/* Farms */}
-                        <View style={{ gap: 8, marginBottom: 8 }}>
-                            {farms.map((f: any) => {
-                                const fid = f?.farmLandId || f?.id || f?.farmId;
-                                const name = f?.name || `مزرعة #${fid}`;
-                                const selected = (selectedFarm?.farmLandId || selectedFarm?.id || selectedFarm?.farmId) === fid;
-                                return (
-                                    <Pressable
-                                        key={String(fid)}
-                                        onPress={() => { setSelectedFarm(f); setSelectedCrop(null); }}
-                                        style={{
-                                            padding: 12,
-                                            borderRadius: 12,
-                                            borderWidth: 2,
-                                            backgroundColor: selected ? '#f0fdf4' : 'white',
-                                            borderColor: selected ? '#16A34A' : '#d1d5db'
+                            <View style={{ gap: 12 }}>
+                                <View onLayout={handleFieldLayout('productId')}>
+                                    <BottomSheetSelect
+                                        label="المنتج *"
+                                        placeholder="اختر المنتج"
+                                        value={form.productId || null}
+                                        options={productOptions}
+                                        onChange={(val) => {
+                                            setForm(f => ({ ...f, productId: Number(val) }));
+                                            if (fieldErrors.productId) setFieldErrors(prev => ({ ...prev, productId: undefined }));
                                         }}
-                                    >
-                                        <Text style={{ color: selected ? '#14532d' : '#374151', fontFamily: selected ? 'Cairo-Bold' : 'Cairo-Regular', textAlign: 'right' }}>{name}</Text>
-                                    </Pressable>
-                                );
-                            })}
-                        </View>
+                                        searchable
+                                        required
+                                        error={fieldErrors.productId}
+                                    />
+                                </View>
 
-                        {/* Crops */}
-                        {!!selectedFarm && (
-                            <View style={{ gap: 8 }}>
-                                {crops.map((c: any) => {
-                                    const cid = c?.cropId || c?.id;
-                                    const name = c?.name || c?.product?.nameAr || c?.product?.nameEn || `محصول #${cid}`;
-                                    const selected = (selectedCrop?.cropId || selectedCrop?.id) === cid;
-                                    return (
-                                        <Pressable
-                                            key={String(cid)}
-                                            onPress={() => { setSelectedCrop(c); setForm((f) => ({ ...f, cropName: (c?.name || c?.product?.nameAr || c?.product?.nameEn || '') })); }}
-                                            style={{
-                                                padding: 12,
-                                                borderRadius: 12,
-                                                borderWidth: 2,
-                                                backgroundColor: selected ? '#eff6ff' : 'white',
-                                                borderColor: selected ? '#2563eb' : '#d1d5db'
-                                            }}
-                                        >
-                                            <Text style={{ color: selected ? '#1e3a8a' : '#374151', fontFamily: selected ? 'Cairo-Bold' : 'Cairo-Regular', textAlign: 'right' }}>{name}</Text>
-                                        </Pressable>
-                                    );
-                                })}
-
-                                {/* Create Crop CTA */}
-                                <Pressable
-                                    onPress={() => {
-                                        const fid = selectedFarm?.farmLandId || selectedFarm?.id || selectedFarm?.farmId;
-                                        const returnTo = `/tenders/create?createdFarmId=${encodeURIComponent(String(fid))}`;
-                                        router.push(`/crops/create?farmLandId=${encodeURIComponent(String(fid))}&returnTo=${encodeURIComponent(returnTo)}` as any);
-                                    }}
-                                    style={{ paddingVertical: 12, marginTop: 4, borderRadius: 12, borderWidth: 2, borderColor: '#d1d5db', borderStyle: 'dashed' }}
-                                >
-                                    <Text style={{ textAlign: 'center', color: '#4b5563', fontFamily: 'Cairo-SemiBold' }}>+ إنشاء محصول جديد</Text>
-                                </Pressable>
-
-                                {crops.length === 0 && (
-                                    <View style={{ paddingTop: 8 }}>
-                                        <Text style={{ fontFamily: 'Cairo-Regular', textAlign: 'right', color: '#6b7280', marginBottom: 8 }}>لا توجد محاصيل لهذه المزرعة.</Text>
-                                        <Pressable onPress={() => {
-                                            const fid = selectedFarm?.farmLandId || selectedFarm?.id || selectedFarm?.farmId;
-                                            const returnTo = `/tenders/create?createdFarmId=${encodeURIComponent(String(fid))}`;
-                                            router.push(`/crops/create?farmLandId=${encodeURIComponent(String(fid))}&returnTo=${encodeURIComponent(returnTo)}` as any);
-                                        }} style={{ paddingVertical: 12, borderRadius: 12, backgroundColor: '#16A34A' }}>
-                                            <Text style={{ textAlign: 'center', color: 'white', fontFamily: 'Cairo-Bold' }}>إنشاء محصول</Text>
-                                        </Pressable>
-                                    </View>
-                                )}
+                                <LabeledInput
+                                    label="اسم المحصول (اختياري)"
+                                    value={form.cropName || ''}
+                                    onChangeText={(v) => onChange('cropName', v)}
+                                    placeholder="أدخل اسم المحصول"
+                                    error={fieldErrors.cropName} // Likely not needed if optional, but kept for consistency
+                                />
                             </View>
                         )}
                     </View>
 
-                    {/* Step 3: Details */}
+                    {/* Step 2: Details */}
                     <View style={{ marginBottom: 24 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                             <View style={{ justifyContent: 'center', alignItems: 'center', marginLeft: 8, width: 32, height: 32, backgroundColor: '#ea580c', borderRadius: 16 }}>
-                                <Text style={{ color: 'white', fontFamily: 'Cairo-Bold' }}>٣</Text>
+                                <Text style={{ color: 'white', fontFamily: 'Cairo-Bold' }}>٢</Text>
                             </View>
-                            <Text style={{ fontSize: 18, color: '#1f2937', fontFamily: 'Cairo-SemiBold', textAlign: 'right' }}>
+                            <Text style={{ fontSize: 18, color: '#1f2937', fontFamily: 'Cairo-SemiBold', textAlign: 'left' }}>
                                 تفاصيل المناقصة
                             </Text>
                         </View>
 
                         <View style={{ gap: 10 }}>
-                            <LabeledInput label="العنوان" value={form.title || ''} onChangeText={(v) => onChange('title', v)} />
-                            <LabeledInput label="الوصف" value={form.description || ''} onChangeText={(v) => onChange('description', v)} multiline />
-                            {!!selectedCrop && (
-                                <View>
-                                    <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'right' }}>المحصول المحدد</Text>
-                                    <View style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#f9fafb' }}>
-                                        <Text style={{ textAlign: 'right' }}>{selectedCrop?.name || selectedCrop?.product?.nameAr || selectedCrop?.product?.nameEn}</Text>
-                                    </View>
-                                </View>
-                            )}
-                            <LabeledInput label="الكمية" value={String(form.quantity || 0)} keyboardType="numeric" onChangeText={(v) => onNumber('quantity', v)} />
-                            <LabeledInput label="الوحدة" value={form.unit || ''} onChangeText={(v) => onChange('unit', v)} />
-                            <LabeledInput label="الميزانية القصوى" value={form.maxBudget != null ? String(form.maxBudget) : ''} keyboardType="numeric" onChangeText={(v) => onNumber('maxBudget', v)} />
-                            <LabeledInput label="موقع التسليم" value={form.deliveryLocation || ''} onChangeText={(v) => onChange('deliveryLocation', v)} />
+                            <View onLayout={handleFieldLayout('title')}>
+                                <LabeledInput
+                                    label="العنوان *"
+                                    value={form.title || ''}
+                                    onChangeText={(v) => onChange('title', v)}
+                                    error={fieldErrors.title}
+                                />
+                            </View>
 
-                            {/* Delivery From */}
-                            <View>
-                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'right' }}>التسليم من *</Text>
+                            <View onLayout={handleFieldLayout('description')}>
+                                <LabeledInput
+                                    label="الوصف *"
+                                    value={form.description || ''}
+                                    onChangeText={(v) => onChange('description', v)}
+                                    multiline
+                                    error={fieldErrors.description}
+                                />
+                            </View>
+
+                            <View onLayout={handleFieldLayout('quantity')}>
+                                <LabeledInput
+                                    label="الكمية *"
+                                    value={String(form.quantity || 0)}
+                                    keyboardType="numeric"
+                                    onChangeText={(v) => onNumber('quantity', v)}
+                                    error={fieldErrors.quantity}
+                                />
+                            </View>
+
+                            <View onLayout={handleFieldLayout('unit')}>
+                                <LabeledInput
+                                    label="الوحدة *"
+                                    value={form.unit || ''}
+                                    onChangeText={(v) => onChange('unit', v)}
+                                    error={fieldErrors.unit}
+                                />
+                            </View>
+
+                            <View onLayout={handleFieldLayout('maxBudget')}>
+                                <LabeledInput
+                                    label="الميزانية القصوى *"
+                                    value={form.maxBudget != null ? String(form.maxBudget) : ''}
+                                    keyboardType="numeric"
+                                    onChangeText={(v) => onNumber('maxBudget', v)}
+                                    error={fieldErrors.maxBudget}
+                                />
+                            </View>
+
+                            <View onLayout={handleFieldLayout('deliveryLocation')}>
+                                <LabeledInput
+                                    label="عنوان التسليم التفصيلي *"
+                                    value={form.deliveryLocation || ''}
+                                    onChangeText={(v) => onChange('deliveryLocation', v)}
+                                    error={fieldErrors.deliveryLocation}
+                                />
+                            </View>
+
+                            {/* Delivery From (Date) */}
+                            <View onLayout={handleFieldLayout('deliveryFrom')}>
+                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'left', fontFamily: 'Cairo-SemiBold' }}>التسليم من *</Text>
                                 <Pressable
                                     onPress={() => (Platform.OS === 'android' ? openAndroidDateTimePicker('deliveryFrom') : setShowDatePicker('deliveryFrom'))}
                                     style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
@@ -426,9 +414,9 @@ export default function CreateTenderScreen() {
                                 </Pressable>
                             </View>
 
-                            {/* Delivery To */}
-                            <View>
-                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'right' }}>التسليم إلى *</Text>
+                            {/* Delivery To (Date) */}
+                            <View onLayout={handleFieldLayout('deliveryTo')}>
+                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'left', fontFamily: 'Cairo-SemiBold' }}>التسليم إلى *</Text>
                                 <Pressable
                                     onPress={() => (Platform.OS === 'android' ? openAndroidDateTimePicker('deliveryTo') : setShowDatePicker('deliveryTo'))}
                                     style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
@@ -440,7 +428,7 @@ export default function CreateTenderScreen() {
 
                             {/* Start Time */}
                             <View>
-                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'right' }}>بدء المناقصة *</Text>
+                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'left', fontFamily: 'Cairo-SemiBold' }}>بدء المناقصة *</Text>
                                 <Pressable
                                     onPress={() => (Platform.OS === 'android' ? openAndroidDateTimePicker('startTime') : setShowDatePicker('startTime'))}
                                     style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
@@ -452,7 +440,7 @@ export default function CreateTenderScreen() {
 
                             {/* End Time */}
                             <View>
-                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'right' }}>نهاية المناقصة *</Text>
+                                <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'left', fontFamily: 'Cairo-SemiBold' }}>نهاية المناقصة *</Text>
                                 <Pressable
                                     onPress={() => (Platform.OS === 'android' ? openAndroidDateTimePicker('endTime') : setShowDatePicker('endTime'))}
                                     style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
@@ -464,32 +452,30 @@ export default function CreateTenderScreen() {
                         </View>
                     </View>
 
+                    {/* Step 3: Images */}
+                    <View style={{ marginBottom: 24 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                            <View style={{ justifyContent: 'center', alignItems: 'center', marginLeft: 8, width: 32, height: 32, backgroundColor: '#6b7280', borderRadius: 16 }}>
+                                <Text style={{ color: 'white', fontFamily: 'Cairo-Bold' }}>٣</Text>
+                            </View>
+                            <Text style={{ fontSize: 18, color: '#1f2937', fontFamily: 'Cairo-SemiBold', textAlign: 'left' }}>
+                                صور المناقصة
+                            </Text>
+                        </View>
+
+                        <ImageUploader
+                            maxImages={5}
+                            onImagesUploaded={(urls) => setForm(f => ({ ...f, imageUrls: urls }))}
+                            buttonLabel="إضافة صور"
+                        />
+                    </View>
+
                     <Pressable disabled={submitting} onPress={submit} style={{ marginTop: 8, backgroundColor: submitting ? '#9CA3AF' : '#16A34A', paddingVertical: 14, borderRadius: 12, alignItems: 'center', elevation: 3 }}>
-                        <Text style={{ color: '#fff', fontWeight: '700' }}>{submitting ? 'جاري الإرسال…' : 'إنشاء المناقصة'}</Text>
+                        <Text style={{ color: '#fff', fontWeight: '700', fontFamily: 'Cairo-Bold' }}>{submitting ? 'جاري الإرسال…' : 'إنشاء المناقصة'}</Text>
                     </Pressable>
                 </ScrollView>
 
                 {/* Date/Time Pickers (iOS inline only) */}
-                {Platform.OS === 'ios' && showDatePicker === 'deliveryFrom' && (
-                    <DateTimePicker
-                        key="deliveryFrom"
-                        value={deliveryFromDate}
-                        mode="datetime"
-                        display="spinner"
-                        onChange={(event: any, date?: Date) => handleDateChange('deliveryFrom', event, date)}
-                        minimumDate={new Date()}
-                    />
-                )}
-                {Platform.OS === 'ios' && showDatePicker === 'deliveryTo' && (
-                    <DateTimePicker
-                        key="deliveryTo"
-                        value={deliveryToDate}
-                        mode="datetime"
-                        display="spinner"
-                        onChange={(event: any, date?: Date) => handleDateChange('deliveryTo', event, date)}
-                        minimumDate={new Date()}
-                    />
-                )}
                 {Platform.OS === 'ios' && showDatePicker === 'startTime' && (
                     <DateTimePicker
                         key="startTime"
@@ -507,7 +493,27 @@ export default function CreateTenderScreen() {
                         mode="datetime"
                         display="spinner"
                         onChange={(event: any, date?: Date) => handleDateChange('endTime', event, date)}
+                        minimumDate={startTimeDate}
+                    />
+                )}
+                {Platform.OS === 'ios' && showDatePicker === 'deliveryFrom' && (
+                    <DateTimePicker
+                        key="deliveryFrom"
+                        value={deliveryFromDate}
+                        mode="datetime"
+                        display="spinner"
+                        onChange={(event: any, date?: Date) => handleDateChange('deliveryFrom', event, date)}
                         minimumDate={new Date()}
+                    />
+                )}
+                {Platform.OS === 'ios' && showDatePicker === 'deliveryTo' && (
+                    <DateTimePicker
+                        key="deliveryTo"
+                        value={deliveryToDate}
+                        mode="datetime"
+                        display="spinner"
+                        onChange={(event: any, date?: Date) => handleDateChange('deliveryTo', event, date)}
+                        minimumDate={deliveryFromDate}
                     />
                 )}
 
@@ -521,7 +527,7 @@ export default function CreateTenderScreen() {
                             shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 6,
                         }}
                     >
-                        <Text style={{ flex: 1, color: '#b91c1c', textAlign: 'right' }}>{error}</Text>
+                        <Text style={{ flex: 1, color: '#b91c1c', textAlign: 'left', fontFamily: 'Cairo-Regular' }}>{error}</Text>
                         <Pressable onPress={() => setError(null)} style={{ padding: 8, marginLeft: 8 }}>
                             <Ionicons name="close" size={20} color="#b91c1c" />
                         </Pressable>
@@ -532,20 +538,31 @@ export default function CreateTenderScreen() {
     );
 }
 
-function LabeledInput({ label, multiline, ...props }: { label: string; value: string; onChangeText: (v: string) => void; keyboardType?: any; multiline?: boolean }) {
+function LabeledInput({ label, multiline, error, ...props }: { label: string; value: string; onChangeText: (v: string) => void; keyboardType?: any; multiline?: boolean; placeholder?: string; error?: string }) {
     return (
         <View>
-            <Text style={{ marginBottom: 6, fontWeight: '600' }}>{label}</Text>
+            <Text style={{ marginBottom: 6, fontWeight: '600', textAlign: 'left', fontFamily: 'Cairo-SemiBold' }}>{label}</Text>
             <TextInput
                 {...props}
                 multiline={multiline}
-                style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 8, paddingHorizontal: 12, paddingVertical: multiline ? 10 : 8, backgroundColor: '#fff' }}
-                placeholder={label}
+                textAlign="left"
+                style={{
+                    borderWidth: 1,
+                    borderColor: error ? '#ef4444' : '#e5e7eb',
+                    borderRadius: 8,
+                    paddingHorizontal: 12,
+                    paddingVertical: multiline ? 10 : 8,
+                    backgroundColor: '#fff',
+                    textAlign: 'left',
+                    fontFamily: 'Cairo-Regular'
+                }}
+                placeholder={props.placeholder || label}
             />
+            {!!error && (
+                <Text style={{ color: '#ef4444', fontSize: 12, marginTop: 4, fontFamily: 'Cairo-Regular', textAlign: 'left' }}>
+                    {error}
+                </Text>
+            )}
         </View>
     );
 }
-
-//
-
-

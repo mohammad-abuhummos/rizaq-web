@@ -1,8 +1,8 @@
 import { useAuthGate } from "@/hooks/useAuthGate";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 import {
   getAuctionById,
-  listAuctionsCreatedByUser,
-  listBidsByAuction,
+  listAuctionsCreatedByUser
 } from "@/services/auction";
 import { getCropById } from "@/services/crop";
 import { getAuthUser } from "@/storage/auth-storage";
@@ -10,7 +10,7 @@ import type { AuctionDetail } from "@/types/auction";
 import type { CropDetail } from "@/types/crop";
 import { Ionicons } from "@expo/vector-icons";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -114,14 +114,45 @@ const CountdownTimer: React.FC<CountdownTimerProps> = ({ endTime }) => {
   );
 };
 
+// Helper component for Gallery Image to handle individual loading errors
+const GalleryImage = ({ uri }: { uri: string }) => {
+  const [source, setSource] = useState<any>({ uri });
+
+  const handleError = () => {
+    setSource(require("@/assets/app/placeholder.png"));
+  };
+
+  return (
+    <Image
+      source={source}
+      className="w-32 h-32 rounded-xl bg-gray-100 border border-gray-200"
+      resizeMode="cover"
+      onError={handleError}
+    />
+  );
+};
+
 export default function AuctionDetailScreen() {
   const { withAuth } = useAuthGate();
+  const { canJoinAuction } = useUserPermissions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [auction, setAuction] = useState<AuctionDetail | null>(null);
   const [crop, setCrop] = useState<CropDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [isOwner, setIsOwner] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Gallery Images Logic - Moved to top level to avoid Rule of Hooks violation
+  const galleryImages = useMemo(() => {
+    const anyAuction = auction as any;
+    let images: string[] = [];
+    if (anyAuction?.images && Array.isArray(anyAuction.images)) {
+      images = [...anyAuction.images];
+    } else if (anyAuction?.imageUrls && Array.isArray(anyAuction.imageUrls)) {
+      images = [...anyAuction.imageUrls];
+    }
+    return images;
+  }, [auction]);
 
   useEffect(() => {
     const fetchAuctionDetails = async () => {
@@ -166,7 +197,7 @@ export default function AuctionDetailScreen() {
               setIsOwner(Boolean(found));
             }
           }
-        } catch {}
+        } catch { }
       } catch (err) {
         console.error("Error fetching auction details:", err);
         setError("فشل في تحميل تفاصيل المزاد");
@@ -177,6 +208,35 @@ export default function AuctionDetailScreen() {
 
     fetchAuctionDetails();
   }, [id]);
+
+  const [mainImageSource, setMainImageSource] = useState<any>(null);
+
+  // Use useMemo for resolving the primary image URL to avoid recreation on every render
+  const resolvePrimaryImageUrl = useMemo(() => {
+    if (!auction) return null;
+    const anyAuction = auction as any;
+
+    if (anyAuction?.productMainImage) return anyAuction.productMainImage;
+    if (anyAuction?.images && Array.isArray(anyAuction.images) && anyAuction.images.length > 0) return anyAuction.images[0];
+    if (anyAuction?.imageUrls && Array.isArray(anyAuction.imageUrls) && anyAuction.imageUrls.length > 0) return anyAuction.imageUrls[0];
+    if (crop && (crop as any)?.images && Array.isArray((crop as any).images) && (crop as any).images.length > 0) return (crop as any).images[0];
+
+    return getRandomImage(auction.auctionId);
+  }, [auction, crop]);
+
+  useEffect(() => {
+    if (resolvePrimaryImageUrl) {
+      setMainImageSource({ uri: resolvePrimaryImageUrl });
+    } else {
+      setMainImageSource(require("@/assets/app/placeholder.png"));
+    }
+  }, [resolvePrimaryImageUrl]);
+
+  const handleMainImageError = () => {
+    setMainImageSource(require("@/assets/app/placeholder.png"));
+  };
+
+  const isAuctionOpen = auction?.status === "open";
 
   const handleJoinAuction = withAuth(() => {
     if (!auction) return;
@@ -189,7 +249,7 @@ export default function AuctionDetailScreen() {
     // Navigate to the auction join screen
     router.push({
       pathname: `/auctions/join/${auction.auctionId}`,
-      params: { ownerMode: isOwner ? "true" : "false" }, 
+      params: { ownerMode: isOwner ? "true" : "false" },
     });
   });
 
@@ -255,36 +315,8 @@ export default function AuctionDetailScreen() {
     );
   }
 
-  // Resolve the primary image URL for this auction without adding extra hooks
-  const resolvePrimaryImageUrl = () => {
-    const anyAuction = auction as any;
-
-    // 1) Prefer explicit images array from auction detail (what the API returns)
-    if (anyAuction?.images && Array.isArray(anyAuction.images)) {
-      if (anyAuction.images.length > 0) return anyAuction.images[0] as string;
-    }
-
-    // 2) Fallback to optional imageUrls field (if backend ever exposes it)
-    if (anyAuction?.imageUrls && Array.isArray(anyAuction.imageUrls)) {
-      if (anyAuction.imageUrls.length > 0)
-        return anyAuction.imageUrls[0] as string;
-    }
-
-    // 3) Fallback to crop images (if API returns them)
-    if (crop && (crop as any)?.images && Array.isArray((crop as any).images)) {
-      const imgs = (crop as any).images as string[];
-      if (imgs.length > 0) return imgs[0];
-    }
-
-    // 4) Final fallback: a random stock image
-    return getRandomImage(auction.auctionId);
-  };
-
-  const primaryImageUrl = resolvePrimaryImageUrl();
-  const isAuctionOpen = auction.status === "open";
-
   return (
-    <SafeAreaView className="flex-1 bg-white" edges={["top", "left", "right"]}>
+    <SafeAreaView className="flex-1 bg-white" edges={["top", "left", "right", "bottom"]}>
       <Stack.Screen options={{ headerShown: false }} />
       {/* Custom Header */}
       <View className="flex-row items-center px-4 py-3 bg-white border-b border-gray-100">
@@ -305,9 +337,10 @@ export default function AuctionDetailScreen() {
         {/* Image Section */}
         <View className="relative">
           <Image
-            source={{ uri: primaryImageUrl }}
+            source={mainImageSource}
             className="w-full h-72"
             resizeMode="cover"
+            onError={handleMainImageError}
           />
           {/* Status Badge */}
           <View
@@ -342,6 +375,27 @@ export default function AuctionDetailScreen() {
             <Text className="mb-4 text-base leading-6 text-gray-600 font-cairo">
               {auction.auctionDescription}
             </Text>
+          )}
+
+          {/* Gallery Section */}
+          {galleryImages.length > 0 && (
+            <View className="mb-6">
+              <Text className="mb-3 text-lg text-gray-800 font-cairo-bold">
+                صور المزاد
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingRight: 4, gap: 12 }}
+                className="flex-row"
+              >
+                {galleryImages.map((imgUrl, index) => (
+                  <Pressable key={index} className="active:opacity-90">
+                    <GalleryImage uri={imgUrl} />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
           )}
 
           {/* Countdown Timer */}
@@ -607,22 +661,30 @@ export default function AuctionDetailScreen() {
           )}
 
           {/* Join Auction Button */}
-          <Pressable
-            onPress={handleJoinAuction}
-            disabled={!isAuctionOpen}
-            className={`rounded-xl py-4 mt-2 mb-8 active:opacity-80 ${!isAuctionOpen ? "bg-gray-400" : "bg-emerald-700"}`}
-          >
-            <View className="flex-row gap-2 justify-center items-center">
-              <Ionicons name="hammer" size={24} color="white" />
-              <Text className="text-lg text-white font-cairo-bold">
-                {!isAuctionOpen
-                  ? "المزاد غير متاح"
-                  : isOwner
-                    ? "لا يمكنك الانضمام لمزادك"
-                    : "الانضمام للمزاد"}
+          {canJoinAuction ? (
+            <Pressable
+              onPress={handleJoinAuction}
+              disabled={!isAuctionOpen}
+              className={`rounded-xl py-4 mt-2 mb-8 active:opacity-80 ${!isAuctionOpen ? "bg-gray-400" : "bg-emerald-700"}`}
+            >
+              <View className="flex-row gap-2 justify-center items-center">
+                <Ionicons name="hammer" size={24} color="white" />
+                <Text className="text-lg text-white font-cairo-bold">
+                  {!isAuctionOpen
+                    ? "المزاد غير متاح"
+                    : isOwner
+                      ? "لا يمكنك الانضمام لمزادك"
+                      : "الانضمام للمزاد"}
+                </Text>
+              </View>
+            </Pressable>
+          ) : (
+            <View className="p-4 mt-2 mb-8 bg-gray-100 rounded-xl border border-gray-200">
+              <Text className="text-center text-gray-500 font-cairo">
+                حسابك الحالي لا يملك صلاحية الانضمام للمزادات
               </Text>
             </View>
-          </Pressable>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

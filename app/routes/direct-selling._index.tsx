@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { Header } from '~/components/Header';
+import { PageLayout } from '~/components/PageLayout';
 import { listDirectListings } from '~/lib/services/direct';
 import type { DirectListing } from '~/lib/types/direct';
 import { EmptyPlaceholder } from '~/components/home/EmptyPlaceholder';
@@ -13,9 +13,10 @@ export default function DirectSellingIndex() {
     const load = async () => {
       try {
         const res = await listDirectListings();
-        // Handle API response structure
-        const data = (res as any)?.data ?? res;
-        setListings(Array.isArray(data) ? data : []);
+        // Handle API response structure: { success: true, data: { items: [...] } }
+        const data = (res as any)?.data;
+        const items = data?.items ?? (Array.isArray(data) ? data : []);
+        setListings(Array.isArray(items) ? items : []);
       } catch (error) {
         console.error("Failed to load listings", error);
       } finally {
@@ -27,26 +28,23 @@ export default function DirectSellingIndex() {
 
   if (loading) {
      return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
+      <PageLayout>
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
         </div>
-      </div>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      <Header />
-      <div className="max-w-7xl mx-auto px-4 py-8">
+    <PageLayout>
         <div className="flex justify-between items-center mb-8">
             <h1 className="text-3xl font-bold text-gray-900">سوق البيع المباشر</h1>
             <Link to="/direct-selling/new" className="px-4 py-2 bg-green-600 text-white rounded-lg font-bold hover:bg-green-700 transition-colors shadow-md flex items-center gap-2">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                 </svg>
-                إضافة عرض
+                إضافة منتج
             </Link>
         </div>
 
@@ -87,8 +85,7 @@ export default function DirectSellingIndex() {
                  ))}
             </div>
         )}
-      </div>
-    </div>
+    </PageLayout>
   );
 }
 

@@ -3,6 +3,7 @@ import {
   SelectOption,
 } from "@/components/ui/bottom-sheet-select";
 import { ImageUploader } from "@/components/ui/ImageUploader";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { createAuction } from "@/services/auction";
 import { getCropsByFarm } from "@/services/crop";
 import { listFarmsByUser } from "@/services/farm";
@@ -12,6 +13,7 @@ import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
 import { useFocusEffect } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -21,6 +23,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -68,8 +71,48 @@ type FieldKey =
   | "endTime"
   | "secondEndTime";
 
+const STEPS = [
+  {
+    id: 1,
+    title: "اختيار المزرعة",
+    subtitle: "حدد المزرعة التي تنتمي إليها المحاصيل",
+    icon: "home-outline" as const,
+  },
+  {
+    id: 2,
+    title: "اختيار المحصول",
+    subtitle: "اختر المحصول الذي ترغب بطرحه في المزاد",
+    icon: "leaf-outline" as const,
+  },
+  {
+    id: 3,
+    title: "تفاصيل المزاد",
+    subtitle: "أكمل بيانات المزاد وجدوله الزمني",
+    icon: "time-outline" as const,
+  },
+] as const;
+
+const FIELD_STEP_MAP: Record<FieldKey, number> = {
+  farm: 1,
+  crop: 2,
+  startingPrice: 3,
+  minIncrement: 3,
+  endTime: 3,
+  secondEndTime: 3,
+};
+
 export default function CreateAuctionScreen() {
   const router = useRouter();
+  const { canCreateAuction, loading: permsLoading } = useUserPermissions();
+
+  useEffect(() => {
+    if (!permsLoading && !canCreateAuction) {
+      Alert.alert("غير مصرح", "ليس لديك صلاحية لإنشاء مزاد", [
+        { text: "حسناً", onPress: () => router.back() }
+      ]);
+    }
+  }, [canCreateAuction, permsLoading, router]);
+
   const { createdFarmId, createdCropId } = useLocalSearchParams<{
     createdFarmId?: string;
     createdCropId?: string;
@@ -98,9 +141,6 @@ export default function CreateAuctionScreen() {
   const [crops, setCrops] = useState<any[]>([]);
   const [cropsLoading, setCropsLoading] = useState(false);
   const [selectedCropId, setSelectedCropId] = useState<string | null>(null);
-  const [selectedCropStatus, setSelectedCropStatus] = useState<string | null>(
-    null
-  );
   const [imageUrls, setImageUrls] = useState<string[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -108,6 +148,7 @@ export default function CreateAuctionScreen() {
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<FieldKey, string>>
   >({});
+  const [currentStep, setCurrentStep] = useState<number>(1);
 
   const scrollViewRef = useRef<ScrollView | null>(null);
   const fieldLayouts = useRef<Partial<Record<FieldKey, number>>>({});
@@ -374,7 +415,13 @@ export default function CreateAuctionScreen() {
     if (Object.keys(newErrors).length > 0) {
       const firstField = fieldOrder.find((field) => newErrors[field]);
       if (firstField) {
-        scrollToField(firstField);
+        const targetStep = FIELD_STEP_MAP[firstField] ?? currentStep;
+        if (targetStep !== currentStep) {
+          setCurrentStep(targetStep);
+          setTimeout(() => scrollToField(firstField), 200);
+        } else {
+          scrollToField(firstField);
+        }
       }
       return false;
     }
@@ -382,75 +429,99 @@ export default function CreateAuctionScreen() {
     return true;
   };
 
- const onCreate = async () => {
+  const handleStepBack = () => {
+    setCurrentStep((prev) => Math.max(1, prev - 1));
+  };
+
+  const handleStepContinue = () => {
+    if (currentStep === 1 && !selectedFarmId) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        farm: prev?.farm || REQUIRED_FIELD_MESSAGE,
+      }));
+      return;
+    }
+
+    if (currentStep === 2 && !selectedCropId) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        crop: prev?.crop || REQUIRED_FIELD_MESSAGE,
+      }));
+      return;
+    }
+
+    setCurrentStep((prev) => Math.min(prev + 1, STEPS.length));
+  };
+
+  const onCreate = async () => {
     if (!userId)
       return Alert.alert("تسجيل الدخول مطلوب", "الرجاء تسجيل الدخول أولاً");
-  const isValid = validateFields();
-  if (!isValid) {
-    return;
-  }
-
-  setSubmitting(true);
-  setError(null);
-  try {
-    const startingPriceValue = Number(startingPrice);
-    const minIncrementValue = Number(minIncrement);
-    const dto = {
-      auctionTitle: title || undefined,
-      auctionDescription: description || undefined,
-      startingPrice: startingPriceValue || 0,
-      minIncrement: minIncrementValue || 0,
-      startTime: startTime.toISOString(),
-      endTime: endTime.toISOString(),
-      secondEndTime: secondEndTime?.toISOString() || undefined,
-      cropId: Number(selectedCropId),
-      imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
-    };
-
-    const res = await createAuction(userId, dto);
-
-    if (res.success) {
-      const auctionId =
-        (res as any)?.data?.auctionId ||
-        (res as any)?.auctionId ||
-        (res as any)?.id;
-
-      if (auctionId) {
-        Alert.alert("نجح", "تم إنشاء المزاد بنجاح ✅", [
-          {
-            text: "عرض المزاد",
-            onPress: () =>
-              router.replace(
-                `/auctions/${encodeURIComponent(String(auctionId))}` as any
-              ),
-          },
-        ]);
-      } else {
-        Alert.alert("نجح", "تم إنشاء المزاد بنجاح ✅", [
-          {
-            text: "عرض كل المزادات",
-            onPress: () => router.replace("/auctions" as any),
-          },
-        ]);
-      }
-    } else {
-      const detail =
-        (res as any)?.error?.detail ||
-        (res as any)?.message ||
-        "فشل في إنشاء المزاد";
-      setError(detail);
+    const isValid = validateFields();
+    if (!isValid) {
+      return;
     }
-  } catch (e: any) {
-    const detail =
-      e?.detail ||
-      e?.response?.error?.detail ||
-      e?.response?.detail ||
-      e?.message;
-    setError(detail || "فشل في إنشاء المزاد");
-  } finally {
-    setSubmitting(false);
-  }
-};
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const startingPriceValue = Number(startingPrice);
+      const minIncrementValue = Number(minIncrement);
+      const dto = {
+        auctionTitle: title || undefined,
+        auctionDescription: description || undefined,
+        startingPrice: startingPriceValue || 0,
+        minIncrement: minIncrementValue || 0,
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
+        secondEndTime: secondEndTime?.toISOString() || undefined,
+        cropId: Number(selectedCropId),
+        imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
+      };
+
+      const res = await createAuction(userId, dto);
+
+      if (res.success) {
+        const auctionId =
+          (res as any)?.data?.auctionId ||
+          (res as any)?.auctionId ||
+          (res as any)?.id;
+
+        if (auctionId) {
+          Alert.alert("نجح", "تم إنشاء المزاد بنجاح ✅", [
+            {
+              text: "عرض المزاد",
+              onPress: () =>
+                router.replace(
+                  `/auctions/${encodeURIComponent(String(auctionId))}` as any
+                ),
+            },
+          ]);
+        } else {
+          Alert.alert("نجح", "تم إنشاء المزاد بنجاح ✅", [
+            {
+              text: "عرض كل المزادات",
+              onPress: () => router.replace("/auctions" as any),
+            },
+          ]);
+        }
+      } else {
+        const detail =
+          (res as any)?.error?.detail ||
+          (res as any)?.message ||
+          "فشل في إنشاء المزاد";
+        setError(detail);
+      }
+    } catch (e: any) {
+      const detail =
+        e?.detail ||
+        e?.response?.error?.detail ||
+        e?.response?.detail ||
+        e?.message;
+      setError(detail || "فشل في إنشاء المزاد");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
 
   const handleDateChange = (
@@ -623,10 +694,10 @@ export default function CreateAuctionScreen() {
                 }
               },
             });
-          } catch {}
+          } catch { }
         },
       });
-    } catch {}
+    } catch { }
   };
 
   const formatDateTime = (date: Date | null) => {
@@ -644,1104 +715,717 @@ export default function CreateAuctionScreen() {
   const showNoCropsScreen =
     selectedFarm && !loading && !cropsLoading && crops.length === 0;
 
-
-  return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View style={{ flex: 1, backgroundColor: "white" }}>
-        {/* Custom Header */}
+  const renderStepIndicator = () => {
+    const progress =
+      STEPS.length > 1 ? (currentStep - 1) / (STEPS.length - 1) : 1;
+    return (
+      <View style={styles.stepperContainer}>
+        <View style={styles.stepperTrack} />
         <View
-          style={{
-            paddingHorizontal: 16,
-            paddingTop: 48,
-            paddingBottom: 16,
-            backgroundColor: "#16A34A",
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 3,
-            elevation: 3,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Pressable
-              onPress={() => router.back()}
-              style={{ padding: 8, marginRight: 12 }}
-            >
-              <Ionicons name="arrow-forward" size={24} color="white" />
-            </Pressable>
-            <View style={{ flex: 1 }}>
-              <Text
-                style={{
-                  fontSize: 24,
-                  color: "white",
-                  fontFamily: "Cairo-Bold",
-                  textAlign: "right",
+          style={[
+            styles.stepperTrackActive,
+            { width: `${Math.max(0, progress * 100)}%` },
+          ]}
+        />
+        <View style={styles.stepperRow}>
+          {STEPS.map((step) => {
+            const isActive = currentStep === step.id;
+            const isCompleted = currentStep > step.id;
+            const isClickable = step.id <= currentStep;
+            return (
+              <TouchableOpacity
+                key={step.id}
+                activeOpacity={isClickable ? 0.9 : 1}
+                onPress={() => {
+                  if (isClickable) setCurrentStep(step.id);
                 }}
+                style={styles.stepItem}
               >
-                إنشاء مزاد جديد
-              </Text>
-              <Text
-                style={{
-                  fontSize: 14,
-                  color: "#dcfce7",
-                  marginTop: 4,
-                  fontFamily: "Cairo-Regular",
-                  textAlign: "right",
-                }}
-              >
-                املأ التفاصيل لإنشاء مزاد لمحصولك
-              </Text>
-            </View>
-          </View>
+                <View
+                  style={[
+                    styles.stepCircle,
+                    isActive && styles.stepCircleActive,
+                    isCompleted && styles.stepCircleCompleted,
+                  ]}
+                >
+                  {isCompleted ? (
+                    <Ionicons name="checkmark" size={16} color="#ffffff" />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.stepCircleText,
+                        isActive && styles.stepCircleTextActive,
+                      ]}
+                    >
+                      {step.id}
+                    </Text>
+                  )}
+                </View>
+                <Text
+                  style={[
+                    styles.stepLabel,
+                    isActive && styles.stepLabelActive,
+                  ]}
+                >
+                  {step.title}
+                </Text>
+                <Text style={styles.stepDescription}>{step.subtitle}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
+      </View>
+    );
+  };
 
-        {/* No Farms Screen */}
-        {showNoFarmsScreen && (
-          <View
-            style={{
-              flex: 1,
-              justifyContent: "center",
-              alignItems: "center",
-              padding: 24,
-            }}
+  const renderFarmStep = () => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={styles.cardIconWrapper}>
+          <Ionicons name="home-outline" size={20} color="#059669" />
+        </View>
+        <View style={styles.cardHeaderText}>
+          <Text style={styles.cardTitle}>اختر المزرعة *</Text>
+          <Text style={styles.cardSubtitle}>
+            حدد المزرعة التي تحتوي على المحصول الذي تريد عرضه في المزاد
+          </Text>
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.inlineLoader}>
+          <ActivityIndicator color="#059669" />
+          <Text style={styles.loaderText}>جاري تحميل المزارع...</Text>
+        </View>
+      ) : showNoFarmsScreen ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="business-outline" size={48} color="#d97706" />
+          <Text style={styles.emptyTitle}>لا توجد مزارع متاحة</Text>
+          <Text style={styles.emptySubtitle}>
+            قم بإنشاء مزرعة جديدة لتتمكن من الاستمرار في إنشاء المزاد
+          </Text>
+          <TouchableOpacity
+            style={styles.primaryLinkButton}
+            onPress={() => router.push("/farms/create" as any)}
           >
-            <View
-              style={{
-                padding: 24,
-                marginBottom: 24,
-                backgroundColor: "#fefce8",
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: "#fde047",
+            <Text style={styles.primaryLinkText}>+ إنشاء مزرعة جديدة</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <>
+          <View onLayout={handleFieldLayout("farm")}>
+            <BottomSheetSelect
+              label="المزرعة"
+              placeholder="اختر المزرعة"
+              value={selectedFarmId ?? undefined}
+              options={farmOptions}
+              onChange={(value) => {
+                setSelectedFarmId(value);
+                setSelectedCropId(null);
+                setCrops([]);
+                clearFieldError("farm");
+                clearFieldError("crop");
               }}
-            >
-              <Text
-                style={{
-                  marginBottom: 12,
-                  fontSize: 20,
-                  textAlign: "center",
-                  color: "#1f2937",
-                  fontFamily: "Cairo-Bold",
-                }}
-              >
-                لا توجد مزارع متاحة
-              </Text>
-              <Text
-                style={{
-                  marginBottom: 16,
-                  fontSize: 16,
-                  textAlign: "center",
-                  color: "#4b5563",
-                  fontFamily: "Cairo-Regular",
-                }}
-              >
-                تحتاج إلى إنشاء مزرعة قبل أن تتمكن من إنشاء مزاد. تُستخدم
-                المزارع لإدارة محاصيلك.
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => router.push("/farms/create" as any)}
-              style={{
-                paddingHorizontal: 32,
-                paddingVertical: 16,
-                width: "100%",
-                maxWidth: 400,
-                backgroundColor: "#16A34A",
-                borderRadius: 12,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 18,
-                  textAlign: "center",
-                  color: "white",
-                  fontFamily: "Cairo-Bold",
-                }}
-              >
-                إنشاء أول مزرعة
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => router.back()}
-              style={{
-                paddingHorizontal: 32,
-                paddingVertical: 12,
-                marginTop: 16,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 16,
-                  textAlign: "center",
-                  color: "#4b5563",
-                  fontFamily: "Cairo-SemiBold",
-                }}
-              >
-                رجوع
-              </Text>
-            </Pressable>
+              required
+              disabled={!farmOptions.length}
+              error={fieldErrors.farm}
+            />
           </View>
-        )}
+          <TouchableOpacity
+            style={styles.dashedButton}
+            onPress={() => router.push("/farms/create" as any)}
+          >
+            <Ionicons
+              name="add-circle-outline"
+              size={18}
+              color="#4b5563"
+              style={{ marginLeft: 6 }}
+            />
+            <Text style={styles.dashedButtonText}>إنشاء مزرعة جديدة</Text>
+          </TouchableOpacity>
+        </>
+      )}
+    </View>
+  );
 
-        {/* No Crops Screen */}
-        {showNoCropsScreen && (
-          <View
-            style={{
-              flex: 1,
-              justifyContent: "center",
-              alignItems: "center",
-              padding: 24,
+  const renderCropStep = () => (
+    <View style={styles.card}>
+      <View style={styles.cardHeader}>
+        <View style={[styles.cardIconWrapper, styles.cardIconWrapperBlue]}>
+          <Ionicons name="leaf-outline" size={20} color="#2563eb" />
+        </View>
+        <View style={styles.cardHeaderText}>
+          <Text style={styles.cardTitle}>اختر المحصول *</Text>
+          <Text style={styles.cardSubtitle}>
+            اختر المحصول الذي ستقوم بعرضه في المزاد أو انسخه من محصول سابق
+          </Text>
+        </View>
+      </View>
+
+      {!selectedFarm ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="alert-circle" size={40} color="#f97316" />
+          <Text style={styles.emptyTitle}>اختر المزرعة أولاً</Text>
+          <Text style={styles.emptySubtitle}>
+            تحتاج إلى تحديد المزرعة في الخطوة السابقة قبل اختيار المحصول
+          </Text>
+        </View>
+      ) : cropsLoading ? (
+        <View style={styles.inlineLoader}>
+          <ActivityIndicator color="#2563eb" />
+          <Text style={styles.loaderText}>جاري تحميل المحاصيل...</Text>
+        </View>
+      ) : showNoCropsScreen ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="nutrition-outline" size={44} color="#059669" />
+          <Text style={styles.emptyTitle}>لا توجد محاصيل متاحة</Text>
+          <Text style={styles.emptySubtitle}>
+            قم بإنشاء محصول جديد لهذه المزرعة ثم عد لإكمال إنشاء المزاد
+          </Text>
+          <TouchableOpacity
+            style={styles.primaryLinkButton}
+            onPress={() => {
+              const fid =
+                selectedFarm?.farmLandId ||
+                selectedFarm?.id ||
+                selectedFarm?.farmId;
+              router.push(
+                `/crops/create?farmLandId=${encodeURIComponent(String(fid))}` as any
+              );
             }}
           >
-            <View
-              style={{
-                padding: 24,
-                marginBottom: 24,
-                backgroundColor: "#fefce8",
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: "#fde047",
-              }}
-            >
-              <Text
-                style={{
-                  marginBottom: 12,
-                  fontSize: 20,
-                  textAlign: "center",
-                  color: "#1f2937",
-                  fontFamily: "Cairo-Bold",
-                }}
-              >
-                لا توجد محاصيل متاحة
-              </Text>
-              <Text
-                style={{
-                  marginBottom: 16,
-                  fontSize: 16,
-                  textAlign: "center",
-                  color: "#4b5563",
-                  fontFamily: "Cairo-Regular",
-                }}
-              >
-                المزرعة المحددة ليس بها محاصيل. تحتاج إلى إنشاء محصول قبل أن
-                تتمكن من إنشاء مزاد.
+            <Text style={styles.primaryLinkText}>+ إنشاء محصول جديد</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.textButton}
+            onPress={() => {
+              setSelectedFarmId(null);
+              setSelectedCropId(null);
+              clearFieldError("farm");
+              clearFieldError("crop");
+              setCurrentStep(1);
+            }}
+          >
+            <Text style={styles.textButtonLabel}>اختر مزرعة أخرى</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <>
+          <View style={styles.summaryPill}>
+            <View>
+              <Text style={styles.summaryLabel}>المزرعة المحددة</Text>
+              <Text style={styles.summaryValue}>
+                {selectedFarm?.name || "غير محددة"}
               </Text>
             </View>
-            <Pressable
-              onPress={() => {
-                if (!selectedFarm) return;
+            <Ionicons name="business" size={22} color="#047857" />
+          </View>
+
+          <View style={{ marginBottom: 12 }}>
+            <BottomSheetSelect
+              label="انسخ من محصول سابق"
+              placeholder="انسخ بيانات محصول موجود"
+              value={undefined}
+              options={copyCropOptions}
+              onChange={(value) => {
+                const selectedCrop = crops.find(
+                  (c: any) => String(c.cropId || c.id) === value
+                );
+                if (!selectedCrop) return;
+
                 const fid =
                   selectedFarm?.farmLandId ||
                   selectedFarm?.id ||
                   selectedFarm?.farmId;
-                router.push(
-                  `/crops/create?farmLandId=${encodeURIComponent(String(fid))}` as any
-                );
+
+                router.push({
+                  pathname: "/crops/create",
+                  params: {
+                    farmLandId: String(fid),
+                    copyFrom: JSON.stringify(selectedCrop),
+                    returnTo: encodeURIComponent("/auctions/create"),
+                  },
+                } as any);
               }}
-              style={{
-                paddingHorizontal: 32,
-                paddingVertical: 16,
-                width: "100%",
-                maxWidth: 400,
-                backgroundColor: "#16A34A",
-                borderRadius: 12,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 18,
-                  textAlign: "center",
-                  color: "white",
-                  fontFamily: "Cairo-Bold",
-                }}
-              >
-                إنشاء محصول
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setSelectedFarmId(null);
-                setSelectedCropId(null);
-                clearFieldError("farm");
+              disabled={!copyCropOptions.length}
+            />
+          </View>
+
+          <View onLayout={handleFieldLayout("crop")}>
+            <BottomSheetSelect
+              label="المحصول"
+              placeholder="اختر المحصول"
+              value={selectedCropId ?? undefined}
+              options={cropOptions}
+              onChange={(value) => {
+                setSelectedCropId(value);
                 clearFieldError("crop");
               }}
-              style={{
-                paddingHorizontal: 32,
-                paddingVertical: 12,
-                marginTop: 16,
+              required
+              disabled={!cropOptions.length}
+              error={fieldErrors.crop}
+            />
+          </View>
+
+          <TouchableOpacity
+            style={styles.dashedButton}
+            onPress={() => {
+              const fid =
+                selectedFarm?.farmLandId ||
+                selectedFarm?.id ||
+                selectedFarm?.farmId;
+              router.push(
+                `/crops/create?farmLandId=${encodeURIComponent(String(fid))}` as any
+              );
+            }}
+          >
+            <Ionicons
+              name="add-circle-outline"
+              size={18}
+              color="#4b5563"
+              style={{ marginLeft: 6 }}
+            />
+            <Text style={styles.dashedButtonText}>إنشاء محصول جديد</Text>
+          </TouchableOpacity>
+        </>
+      )}
+    </View>
+  );
+
+  const renderDetailsStep = () => (
+    <View style={styles.stepContent}>
+      <View style={styles.card}>
+        <View style={styles.cardHeaderCompact}>
+          <Text style={styles.cardTitle}>ملخص الاختيارات</Text>
+          <Text style={styles.cardSubtitle}>
+            تأكد من صحة بياناتك قبل النشر
+          </Text>
+        </View>
+        <View style={styles.summaryGrid}>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>المزرعة</Text>
+            <Text style={styles.summaryValueDark}>
+              {selectedFarm?.name || "غير محددة"}
+            </Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>الموقع</Text>
+            <Text style={styles.summaryValueDark}>
+              {[selectedFarm?.city, selectedFarm?.governorate]
+                .filter(Boolean)
+                .join(" - ") || "-"}
+            </Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>المحصول</Text>
+            <Text style={styles.summaryValueDark}>
+              {selectedCrop?.name || "غير محدد"}
+            </Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>حالة المحصول</Text>
+            <Text style={styles.summaryValueDark}>
+              {selectedCrop?.status || "متاح"}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.cardHeaderCompact}>
+          <Text style={styles.cardTitle}>تفاصيل المزاد</Text>
+          <Text style={styles.cardSubtitle}>
+            عرّف المشترين بمنتجك بتفاصيل مختصرة وجذابة
+          </Text>
+        </View>
+
+        <View style={styles.fieldBlock}>
+          <Text style={styles.inputLabel}>العنوان</Text>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder="مثال: محصول قمح ممتاز"
+            placeholderTextColor="#9CA3AF"
+            style={styles.textInput}
+          />
+        </View>
+
+        <View style={styles.fieldBlock}>
+          <Text style={styles.inputLabel}>الوصف</Text>
+          <TextInput
+            value={description}
+            onChangeText={setDescription}
+            placeholder="اكتب وصفاً للمزاد..."
+            placeholderTextColor="#9CA3AF"
+            multiline
+            numberOfLines={4}
+            style={[styles.textInput, styles.textArea]}
+          />
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.cardHeaderCompact}>
+          <Text style={styles.cardTitle}>التسعير</Text>
+          <Text style={styles.cardSubtitle}>
+            حدد السعر الابتدائي وخطوة الزيادة
+          </Text>
+        </View>
+
+        <View style={styles.priceRow}>
+          <View
+            style={styles.flexInput}
+            onLayout={handleFieldLayout("startingPrice")}
+          >
+            <Text style={styles.inputLabel}>السعر الابتدائي *</Text>
+            <TextInput
+              value={startingPrice}
+              onChangeText={(value) => {
+                setStartingPrice(value);
+                clearFieldError("startingPrice");
+              }}
+              placeholder="0.00"
+              placeholderTextColor="#9CA3AF"
+              keyboardType="decimal-pad"
+              style={[
+                styles.textInput,
+                fieldErrors.startingPrice && styles.inputError,
+              ]}
+            />
+            {!!fieldErrors.startingPrice && (
+              <Text style={styles.errorMessage}>
+                {fieldErrors.startingPrice}
+              </Text>
+            )}
+          </View>
+
+          <View
+            style={[styles.flexInput, styles.flexInputSpacer]}
+            onLayout={handleFieldLayout("minIncrement")}
+          >
+            <Text style={styles.inputLabel}>أقل زيادة *</Text>
+            <TextInput
+              value={minIncrement}
+              onChangeText={(value) => {
+                setMinIncrement(value);
+                clearFieldError("minIncrement");
+              }}
+              placeholder="0.00"
+              placeholderTextColor="#9CA3AF"
+              keyboardType="decimal-pad"
+              style={[
+                styles.textInput,
+                fieldErrors.minIncrement && styles.inputError,
+              ]}
+            />
+            {!!fieldErrors.minIncrement && (
+              <Text style={styles.errorMessage}>
+                {fieldErrors.minIncrement}
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.cardHeaderCompact}>
+          <Text style={styles.cardTitle}>صور المزاد</Text>
+          <Text style={styles.cardSubtitle}>
+            يمكنك رفع صور إضافية للترويج للمزاد
+          </Text>
+        </View>
+        <View style={styles.uploaderContainer}>
+          <ImageUploader
+            maxImages={10}
+            autoUpload
+            buttonLabel="اختر صور المزاد"
+            onImagesUploaded={(urls) => {
+              setImageUrls(urls);
+            }}
+            initialImages={imageUrls}
+          />
+        </View>
+        <Text style={styles.helperText}>
+          يمكنك ترك هذا الحقل فارغاً إذا كنت تفضل استخدام صور المحصول فقط.
+        </Text>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={[styles.cardIconWrapper, styles.cardIconWrapperAmber]}>
+            <Ionicons name="time-outline" size={20} color="#d97706" />
+          </View>
+          <View style={styles.cardHeaderText}>
+            <Text style={styles.cardTitle}>الجدول الزمني</Text>
+            <Text style={styles.cardSubtitle}>
+              اضبط وقت البداية والنهاية لإدارة المزاد بدقة
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.fieldBlock}>
+          <Text style={styles.inputLabel}>وقت البداية *</Text>
+          <TouchableOpacity
+            onPress={() =>
+              Platform.OS === "android"
+                ? openAndroidDateTimePicker("startTime")
+                : setShowDatePicker("startTime")
+            }
+            style={styles.dateButton}
+          >
+            <Text style={styles.dateButtonAction}>تغيير</Text>
+            <Text style={styles.dateButtonText}>
+              {formatDateTime(startTime)}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View onLayout={handleFieldLayout("endTime")} style={styles.fieldBlock}>
+          <Text style={styles.inputLabel}>وقت النهاية *</Text>
+          <TouchableOpacity
+            onPress={() =>
+              Platform.OS === "android"
+                ? openAndroidDateTimePicker("endTime")
+                : setShowDatePicker("endTime")
+            }
+            style={[
+              styles.dateButton,
+              fieldErrors.endTime && styles.dateButtonError,
+            ]}
+          >
+            <Text style={styles.dateButtonAction}>تغيير</Text>
+            <Text style={styles.dateButtonText}>{formatDateTime(endTime)}</Text>
+          </TouchableOpacity>
+          {!!fieldErrors.endTime && (
+            <Text style={styles.errorMessage}>{fieldErrors.endTime}</Text>
+          )}
+        </View>
+
+        <View
+          onLayout={handleFieldLayout("secondEndTime")}
+          style={styles.fieldBlock}
+        >
+          <Text style={styles.inputLabel}>وقت النهاية الثاني (اختياري)</Text>
+          <TouchableOpacity
+            onPress={() =>
+              Platform.OS === "android"
+                ? openAndroidDateTimePicker("secondEndTime")
+                : setShowDatePicker("secondEndTime")
+            }
+            style={[
+              styles.dateButton,
+              fieldErrors.secondEndTime && styles.dateButtonError,
+            ]}
+          >
+            <Text style={styles.dateButtonAction}>
+              {secondEndTime ? "تغيير" : "تحديد"}
+            </Text>
+            <Text style={styles.dateButtonText}>
+              {formatDateTime(secondEndTime)}
+            </Text>
+          </TouchableOpacity>
+          {secondEndTime && (
+            <TouchableOpacity
+              style={styles.textButton}
+              onPress={() => {
+                setSecondEndTime(null);
+                clearFieldError("secondEndTime");
               }}
             >
-              <Text
-                style={{
-                  fontSize: 16,
-                  textAlign: "center",
-                  color: "#4b5563",
-                  fontFamily: "Cairo-SemiBold",
-                }}
-              >
-                اختر مزرعة أخرى
-              </Text>
-            </Pressable>
-          </View>
-        )}
+              <Text style={styles.textButtonLabel}>مسح وقت النهاية الثاني</Text>
+            </TouchableOpacity>
+          )}
+          {!!fieldErrors.secondEndTime && (
+            <Text style={styles.errorMessage}>
+              {fieldErrors.secondEndTime}
+            </Text>
+          )}
+        </View>
+      </View>
 
-        {/* Main Content */}
-        {!showNoFarmsScreen && !showNoCropsScreen && (
+      {Platform.OS === "ios" && showDatePicker === "startTime" && (
+        <DateTimePicker
+          key="startTime"
+          value={startTime}
+          mode="datetime"
+          display="spinner"
+          onChange={(event, date) =>
+            handleDateChange("startTime", event, date)
+          }
+          minimumDate={new Date()}
+        />
+      )}
+      {Platform.OS === "ios" && showDatePicker === "endTime" && (
+        <DateTimePicker
+          key="endTime"
+          value={endTime}
+          mode="datetime"
+          display="spinner"
+          onChange={(event, date) => handleDateChange("endTime", event, date)}
+          minimumDate={new Date()}
+        />
+      )}
+      {Platform.OS === "ios" && showDatePicker === "secondEndTime" && (
+        <DateTimePicker
+          key="secondEndTime"
+          value={
+            secondEndTime ||
+            getDefaultSecondEndTime(startTime, endTime) ||
+            endTime
+          }
+          mode="time"
+          display="spinner"
+          onChange={(event, date) =>
+            handleDateChange(
+              "secondEndTime",
+              event,
+              date ? combineDateWithTime(endTime, date) : undefined
+            )
+          }
+        />
+      )}
+    </View>
+  );
+
+  const renderStepContent = () => {
+    if (currentStep === 1) return renderFarmStep();
+    if (currentStep === 2) return renderCropStep();
+    return renderDetailsStep();
+  };
+
+  const renderNavigation = () => {
+    const nextDisabled =
+      loading ||
+      (currentStep === 1 && showNoFarmsScreen) ||
+      (currentStep === 2 && (cropsLoading || !!showNoCropsScreen));
+    const showBack = currentStep > 1;
+    return (
+      <View style={styles.navBar}>
+        {showBack && (
+          <TouchableOpacity
+            onPress={handleStepBack}
+            activeOpacity={0.85}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>عودة</Text>
+          </TouchableOpacity>
+        )}
+        {currentStep < STEPS.length ? (
+          <TouchableOpacity
+            onPress={handleStepContinue}
+            activeOpacity={0.9}
+            disabled={nextDisabled}
+            style={[
+              styles.primaryButtonWrapper,
+              showBack && styles.primaryButtonWithMargin,
+              !showBack && { flex: 1 },
+            ]}
+          >
+            <LinearGradient
+              colors={
+                nextDisabled ? ["#d1d5db", "#d1d5db"] : ["#10b981", "#059669"]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[
+                styles.primaryButton,
+                nextDisabled && styles.primaryButtonDisabled,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>متابعة</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            onPress={onCreate}
+            activeOpacity={0.9}
+            disabled={submitting}
+            style={[
+              styles.primaryButtonWrapper,
+              showBack && styles.primaryButtonWithMargin,
+              !showBack && { flex: 1 },
+            ]}
+          >
+            <LinearGradient
+              colors={
+                submitting ? ["#9ca3af", "#9ca3af"] : ["#16a34a", "#15803d"]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[
+                styles.primaryButton,
+                submitting && styles.primaryButtonDisabled,
+              ]}
+            >
+              {submitting ? (
+                <View style={styles.primaryButtonContent}>
+                  <ActivityIndicator color="#ffffff" />
+                  <Text
+                    style={[
+                      styles.primaryButtonText,
+                      styles.primaryButtonTextSpacing,
+                    ]}
+                  >
+                    جاري إنشاء المزاد...
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.primaryButtonText}>إنشاء المزاد</Text>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={styles.screen}>
+        <LinearGradient
+          colors={["#22c55e", "#16a34a", "#15803d"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroRow}>
+            <Pressable
+              onPress={() => router.back()}
+              style={styles.heroBackButton}
+            >
+              <Ionicons name="arrow-forward" size={22} color="#ffffff" />
+            </Pressable>
+            <View style={styles.heroTextWrapper}>
+              <Text style={styles.heroTitle}>إنشاء مزاد جديد</Text>
+              <Text style={styles.heroSubtitle}>
+                اتبع الخطوات الثلاث لإطلاق مزادك بسهولة
+              </Text>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.body}>
+          {renderStepIndicator()}
           <ScrollView
             ref={scrollViewRef}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={
               Platform.OS === "ios" ? "interactive" : "on-drag"
             }
           >
-            {/* Loading State */}
-            {loading && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  paddingVertical: 32,
-                }}
-              >
-                <ActivityIndicator size="large" color="#16A34A" />
-                <Text
-                  style={{
-                    marginRight: 12,
-                    color: "#4b5563",
-                    fontFamily: "Cairo-Regular",
-                  }}
-                >
-                  جاري تحميل المزارع...
-                </Text>
-              </View>
-            )}
-
-            {/* Error Message - moved to bottom toast */}
-
-            {!loading && (
-              <>
-                {/* Farm Selection Section */}
-                <View style={{ marginBottom: 24 }}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      marginBottom: 12,
-                    }}
-                  >
-                    <View
-                      style={{
-                        justifyContent: "center",
-                        alignItems: "center",
-                        marginLeft: 8,
-                        width: 32,
-                        height: 32,
-                        backgroundColor: "#16A34A",
-                        borderRadius: 16,
-                      }}
-                    >
-                      <Text
-                        style={{ color: "white", fontFamily: "Cairo-Bold" }}
-                      >
-                        ١
-                      </Text>
-                    </View>
-                    <Text
-                      style={{
-                        fontSize: 18,
-                        color: "#1f2937",
-                        fontFamily: "Cairo-SemiBold",
-                        textAlign: "right",
-                      }}
-                    >
-                      اختر المزرعة *
-                    </Text>
-                  </View>
-                  <View onLayout={handleFieldLayout("farm")}>
-                    <BottomSheetSelect
-                      label="المزرعة"
-                      placeholder="اختر المزرعة"
-                      value={selectedFarmId ?? undefined}
-                      options={farmOptions}
-                      onChange={(value) => {
-                        setSelectedFarmId(value);
-                        setSelectedCropId(null);
-                        setCrops([]);
-                        clearFieldError("farm");
-                        clearFieldError("crop");
-                      }}
-                      required
-                      disabled={!farmOptions.length}
-                      error={fieldErrors.farm}
-                    />
-                  </View>
-                  <Pressable
-                    onPress={() => router.push("/farms/create" as any)}
-                    style={{
-                      paddingVertical: 12,
-                      marginTop: 8,
-                      borderRadius: 12,
-                      borderWidth: 2,
-                      borderColor: "#d1d5db",
-                      borderStyle: "dashed",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        textAlign: "center",
-                        color: "#4b5563",
-                        fontFamily: "Cairo-SemiBold",
-                      }}
-                    >
-                      + إنشاء مزرعة جديدة
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {/* Crop Selection Section */}
-                {selectedFarm && (
-                  <View style={{ marginBottom: 24 }}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        marginBottom: 12,
-                      }}
-                    >
-                      <View
-                        style={{
-                          justifyContent: "center",
-                          alignItems: "center",
-                          marginLeft: 8,
-                          width: 32,
-                          height: 32,
-                          backgroundColor: "#2563eb",
-                          borderRadius: 16,
-                        }}
-                      >
-                        <Text
-                          style={{ color: "white", fontFamily: "Cairo-Bold" }}
-                        >
-                          ٢
-                        </Text>
-                      </View>
-                      <Text
-                        style={{
-                          fontSize: 18,
-                          color: "#1f2937",
-                          fontFamily: "Cairo-SemiBold",
-                          textAlign: "right",
-                        }}
-                      >
-                        اختر المحصول *
-                      </Text>
-                    </View>
-                    {cropsLoading ? (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          paddingVertical: 12,
-                        }}
-                      >
-                        <ActivityIndicator color="#2563eb" />
-                        <Text
-                          style={{
-                            marginRight: 8,
-                            color: "#4b5563",
-                            fontFamily: "Cairo-Regular",
-                          }}
-                        >
-                          جاري تحميل المحاصيل...
-                        </Text>
-                      </View>
-                    ) : (
-                      <>
-                        <View onLayout={handleFieldLayout("crop")}>
-                          <BottomSheetSelect
-                            label="إنشاء نسخة "
-                            placeholder="انسخ المحصول"
-                            value={selectedCropId ?? undefined}
-                            options={copyCropOptions}
-                            onChange={(value) => {
-                              setSelectedCropId(value);
-                              clearFieldError("crop");
-
-                              const selectedCrop = crops.find(
-                                (c: any) => String(c.cropId || c.id) === value
-                              );
-                              if (!selectedCrop) return;
-
-                              const fid =
-                                selectedFarm?.farmLandId ||
-                                selectedFarm?.id ||
-                                selectedFarm?.farmId;
-
-                              // 🔹 نرسل بيانات المحصول إلى شاشة الإنشاء
-                              router.push({
-                                pathname: "/crops/create",
-                                params: {
-                                  farmLandId: String(fid),
-                                  copyFrom: JSON.stringify(selectedCrop), // نمرر بيانات المحصول كـ JSON
-                                  returnTo:
-                                    encodeURIComponent("/auctions/create"), // بعد الإنشاء يرجع لشاشة المزاد
-                                },
-                              } as any);
-                            }}
-                            required
-                            disabled={!copyCropOptions.length}
-                            error={fieldErrors.crop}
-                          />
-                        </View>
-
-                        <View onLayout={handleFieldLayout("crop")}>
-                          <BottomSheetSelect
-                            label="المحصول"
-                            placeholder="اختر المحصول"
-                            value={selectedCropId ?? undefined}
-                            options={cropOptions}
-                            onChange={(value) => {
-                              setSelectedCropId(value);
-                              clearFieldError("crop");
-                            }}
-                            required
-                            disabled={!cropOptions.length}
-                            error={fieldErrors.crop}
-                          />
-                        </View>
-                        <Pressable
-                          onPress={() => {
-                            const fid =
-                              selectedFarm?.farmLandId ||
-                              selectedFarm?.id ||
-                              selectedFarm?.farmId;
-                            router.push(
-                              `/crops/create?farmLandId=${encodeURIComponent(String(fid))}` as any
-                            );
-                          }}
-                          style={{
-                            paddingVertical: 12,
-                            marginTop: 8,
-                            borderRadius: 12,
-                            borderWidth: 2,
-                            borderColor: "#d1d5db",
-                            borderStyle: "dashed",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              textAlign: "center",
-                              color: "#4b5563",
-                              fontFamily: "Cairo-SemiBold",
-                            }}
-                          >
-                            + إنشاء محصول جديد
-                          </Text>
-                        </Pressable>
-                      </>
-                    )}
-                  </View>
-                )}
-
-                {selectedCrop && (
-                  <>
-                    <View style={{ marginBottom: 24 }}>
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          marginBottom: 12,
-                        }}
-                      >
-                        <View
-                          style={{
-                            justifyContent: "center",
-                            alignItems: "center",
-                            marginLeft: 8,
-                            width: 32,
-                            height: 32,
-                            backgroundColor: "#ea580c",
-                            borderRadius: 16,
-                          }}
-                        >
-                          <Text
-                            style={{ color: "white", fontFamily: "Cairo-Bold" }}
-                          >
-                            ٣
-                          </Text>
-                        </View>
-                        <Text
-                          style={{
-                            fontSize: 18,
-                            color: "#1f2937",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          تفاصيل المزاد
-                        </Text>
-                      </View>
-
-                      {/* Title */}
-                      <View style={{ marginBottom: 12 }}>
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          العنوان
-                        </Text>
-                        <TextInput
-                          value={title}
-                          onChangeText={setTitle}
-                          placeholder="مثال: محصول قمح ممتاز"
-                          placeholderTextColor="#9CA3AF"
-                          style={{
-                            padding: 12,
-                            backgroundColor: "white",
-                            borderRadius: 12,
-                            borderWidth: 1,
-                            borderColor: "#d1d5db",
-                            fontFamily: "Cairo-Regular",
-                            textAlign: "right",
-                          }}
-                        />
-                      </View>
-
-                      {/* Description */}
-                      <View style={{ marginBottom: 12 }}>
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          الوصف
-                        </Text>
-                        <TextInput
-                          value={description}
-                          onChangeText={setDescription}
-                          placeholder="اكتب وصفاً للمزاد..."
-                          placeholderTextColor="#9CA3AF"
-                          multiline
-                          numberOfLines={3}
-                          style={{
-                            padding: 12,
-                            backgroundColor: "white",
-                            borderRadius: 12,
-                            borderWidth: 1,
-                            borderColor: "#d1d5db",
-                            fontFamily: "Cairo-Regular",
-                            textAlign: "right",
-                            textAlignVertical: "top",
-                          }}
-                        />
-                      </View>
-
-                      {/* Starting Price */}
-                      <View
-                        style={{ marginBottom: 12 }}
-                        onLayout={handleFieldLayout("startingPrice")}
-                      >
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          السعر الابتدائي *
-                        </Text>
-                        <TextInput
-                          value={startingPrice}
-                          onChangeText={(value) => {
-                            setStartingPrice(value);
-                            clearFieldError("startingPrice");
-                          }}
-                          placeholder="0.00"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="decimal-pad"
-                          style={[
-                            {
-                              padding: 12,
-                              backgroundColor: "white",
-                              borderRadius: 12,
-                              borderWidth: 1,
-                              borderColor: "#d1d5db",
-                              fontFamily: "Cairo-Regular",
-                              textAlign: "right",
-                            },
-                            fieldErrors.startingPrice && {
-                              borderColor: "#dc2626",
-                              backgroundColor: "#fef2f2",
-                            },
-                          ]}
-                        />
-                        {!!fieldErrors.startingPrice && (
-                          <Text
-                            style={{
-                              color: "#dc2626",
-                              fontFamily: "Cairo-Regular",
-                              textAlign: "right",
-                              marginTop: 6,
-                            }}
-                          >
-                            {fieldErrors.startingPrice}
-                          </Text>
-                        )}
-                      </View>
-
-                      {/* Min Bid Increment */}
-                      <View
-                        style={{ marginBottom: 12 }}
-                        onLayout={handleFieldLayout("minIncrement")}
-                      >
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          الحد الأدنى لزيادة المزايدة *
-                        </Text>
-                        <TextInput
-                          value={minIncrement}
-                          onChangeText={(value) => {
-                            setMinIncrement(value);
-                            clearFieldError("minIncrement");
-                          }}
-                          placeholder="0.00"
-                          placeholderTextColor="#9CA3AF"
-                          keyboardType="decimal-pad"
-                          style={[
-                            {
-                              padding: 12,
-                              backgroundColor: "white",
-                              borderRadius: 12,
-                              borderWidth: 1,
-                              borderColor: "#d1d5db",
-                              fontFamily: "Cairo-Regular",
-                              textAlign: "right",
-                            },
-                            fieldErrors.minIncrement && {
-                              borderColor: "#dc2626",
-                              backgroundColor: "#fef2f2",
-                            },
-                          ]}
-                        />
-                        {!!fieldErrors.minIncrement && (
-                          <Text
-                            style={{
-                              color: "#dc2626",
-                              fontFamily: "Cairo-Regular",
-                              textAlign: "right",
-                              marginTop: 6,
-                            }}
-                          >
-                            {fieldErrors.minIncrement}
-                          </Text>
-                        )}
-                      </View>
-
-                      {/* Auction Images (optional) */}
-                      <View style={{ marginBottom: 16 }}>
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          صور المزاد
-                        </Text>
-                        <View
-                          style={{
-                            padding: 12,
-                            backgroundColor: "white",
-                            borderRadius: 12,
-                            borderWidth: 1,
-                            borderColor: "#d1d5db",
-                          }}
-                        >
-                          <ImageUploader
-                            maxImages={10}
-                            autoUpload
-                            buttonLabel="اختر صور المزاد"
-                            onImagesUploaded={(urls) => {
-                              setImageUrls(urls);
-                            }}
-                            initialImages={imageUrls}
-                          />
-                        </View>
-                        <Text
-                          style={{
-                            marginTop: 6,
-                            fontSize: 12,
-                            color: "#6b7280",
-                            fontFamily: "Cairo-Regular",
-                            textAlign: "right",
-                          }}
-                        >
-                          يمكنك ترك هذا الحقل فارغاً إذا كنت تفضل استخدام صور المحصول فقط.
-                        </Text>
-                      </View>
-
-                      {/* Start Time */}
-                      <View style={{ marginBottom: 12 }}>
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          وقت البداية *
-                        </Text>
-                        <TouchableOpacity
-                          onPress={() =>
-                            Platform.OS === "android"
-                              ? openAndroidDateTimePicker("startTime")
-                              : setShowDatePicker("startTime")
-                          }
-                          style={{
-                            flexDirection: "row",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            padding: 12,
-                            backgroundColor: "white",
-                            borderRadius: 12,
-                            borderWidth: 1,
-                            borderColor: "#d1d5db",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: "#16A34A",
-                              fontFamily: "Cairo-SemiBold",
-                            }}
-                          >
-                            تغيير
-                          </Text>
-                          <Text
-                            style={{
-                              color: "#1f2937",
-                              fontFamily: "Cairo-Regular",
-                            }}
-                          >
-                            {formatDateTime(startTime)}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* End Time */}
-                      <View
-                        style={{ marginBottom: 12 }}
-                        onLayout={handleFieldLayout("endTime")}
-                      >
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          وقت النهاية *
-                        </Text>
-                        <TouchableOpacity
-                          onPress={() =>
-                            Platform.OS === "android"
-                              ? openAndroidDateTimePicker("endTime")
-                              : setShowDatePicker("endTime")
-                          }
-                          style={[
-                            {
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              padding: 12,
-                              backgroundColor: "white",
-                              borderRadius: 12,
-                              borderWidth: 1,
-                              borderColor: "#d1d5db",
-                            },
-                            fieldErrors.endTime && {
-                              borderColor: "#dc2626",
-                              backgroundColor: "#fef2f2",
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: "#16A34A",
-                              fontFamily: "Cairo-SemiBold",
-                            }}
-                          >
-                            تغيير
-                          </Text>
-                          <Text
-                            style={{
-                              color: "#1f2937",
-                              fontFamily: "Cairo-Regular",
-                            }}
-                          >
-                            {formatDateTime(endTime)}
-                          </Text>
-                        </TouchableOpacity>
-                        {!!fieldErrors.endTime && (
-                          <Text
-                            style={{
-                              color: "#dc2626",
-                              fontFamily: "Cairo-Regular",
-                              textAlign: "right",
-                              marginTop: 6,
-                            }}
-                          >
-                            {fieldErrors.endTime}
-                          </Text>
-                        )}
-                      </View>
-
-                      {/* Second End Time */}
-                      <View
-                        style={{ marginBottom: 12 }}
-                        onLayout={handleFieldLayout("secondEndTime")}
-                      >
-                        <Text
-                          style={{
-                            marginBottom: 8,
-                            color: "#374151",
-                            fontFamily: "Cairo-SemiBold",
-                            textAlign: "right",
-                          }}
-                        >
-                          وقت النهاية الثاني
-                        </Text>
-                        <TouchableOpacity
-                          onPress={() =>
-                            Platform.OS === "android"
-                              ? openAndroidDateTimePicker("secondEndTime")
-                              : setShowDatePicker("secondEndTime")
-                          }
-                          style={[
-                            {
-                              flexDirection: "row",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              padding: 12,
-                              backgroundColor: "white",
-                              borderRadius: 12,
-                              borderWidth: 1,
-                              borderColor: "#d1d5db",
-                            },
-                            fieldErrors.secondEndTime && {
-                              borderColor: "#dc2626",
-                              backgroundColor: "#fef2f2",
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: "#16A34A",
-                              fontFamily: "Cairo-SemiBold",
-                            }}
-                          >
-                            {secondEndTime ? "تغيير" : "تحديد"}
-                          </Text>
-                          <Text
-                            style={{
-                              color: "#1f2937",
-                              fontFamily: "Cairo-Regular",
-                            }}
-                          >
-                            {formatDateTime(secondEndTime)}
-                          </Text>
-                        </TouchableOpacity>
-                        {secondEndTime && (
-                          <Pressable
-                            onPress={() => {
-                              setSecondEndTime(null);
-                              clearFieldError("secondEndTime");
-                            }}
-                            style={{ marginTop: 8 }}
-                          >
-                            <Text
-                              style={{
-                                textAlign: "center",
-                                color: "#dc2626",
-                                fontFamily: "Cairo-SemiBold",
-                              }}
-                            >
-                              مسح وقت النهاية الثاني
-                            </Text>
-                          </Pressable>
-                        )}
-                        {!!fieldErrors.secondEndTime && (
-                          <Text
-                            style={{
-                              color: "#dc2626",
-                              fontFamily: "Cairo-Regular",
-                              textAlign: "right",
-                              marginTop: 6,
-                            }}
-                          >
-                            {fieldErrors.secondEndTime}
-                          </Text>
-                        )}
-                      </View>
-                    </View>
-
-                    {/* Submit Button */}
-                    <Pressable
-                      onPress={onCreate}
-                      disabled={submitting}
-                      style={{
-                        paddingVertical: 16,
-                        borderRadius: 12,
-                        backgroundColor: submitting ? "#9ca3af" : "#16A34A",
-                        shadowColor: "#000",
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.15,
-                        shadowRadius: 4,
-                        elevation: 4,
-                      }}
-                    >
-                      {submitting ? (
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            justifyContent: "center",
-                            alignItems: "center",
-                          }}
-                        >
-                          <ActivityIndicator color="white" />
-                          <Text
-                            style={{
-                              marginRight: 8,
-                              fontSize: 18,
-                              textAlign: "center",
-                              color: "white",
-                              fontFamily: "Cairo-Bold",
-                            }}
-                          >
-                            جاري إنشاء المزاد...
-                          </Text>
-                        </View>
-                      ) : (
-                        <Text
-                          style={{
-                            fontSize: 18,
-                            textAlign: "center",
-                            color: "white",
-                            fontFamily: "Cairo-Bold",
-                          }}
-                        >
-                          إنشاء المزاد
-                        </Text>
-                      )}
-                    </Pressable>
-                  </>
-                )}
-              </>
-            )}
-
-            {/* Date/Time Pickers (iOS inline only) */}
-            {Platform.OS === "ios" && showDatePicker === "startTime" && (
-              <DateTimePicker
-                key="startTime"
-                value={startTime}
-                mode="datetime"
-                display="spinner"
-                onChange={(event, date) =>
-                  handleDateChange("startTime", event, date)
-                }
-                minimumDate={new Date()}
-              />
-            )}
-            {Platform.OS === "ios" && showDatePicker === "endTime" && (
-              <DateTimePicker
-                key="endTime"
-                value={endTime}
-                mode="datetime"
-                display="spinner"
-                onChange={(event, date) =>
-                  handleDateChange("endTime", event, date)
-                }
-                minimumDate={new Date()}
-              />
-            )}
-            {Platform.OS === "ios" && showDatePicker === "secondEndTime" && (
-              <DateTimePicker
-                key="secondEndTime"
-                value={
-                  secondEndTime ||
-                  getDefaultSecondEndTime(startTime, endTime) ||
-                  endTime
-                }
-                mode="time"
-                display="spinner"
-                onChange={(event, date) =>
-                  handleDateChange(
-                    "secondEndTime",
-                    event,
-                    date ? combineDateWithTime(endTime, date) : undefined
-                  )
-                }
-              />
-            )}
+            {renderStepContent()}
           </ScrollView>
-        )}
-        {/* Bottom Toast Error */}
+        </View>
+
+        {renderNavigation()}
+
         {!!error && (
-          <View
-            style={{
-              position: "absolute",
-              left: 16,
-              right: 16,
-              bottom: 24,
-              backgroundColor: "#fef2f2",
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: "#fecaca",
-              paddingVertical: 12,
-              paddingHorizontal: 16,
-              flexDirection: "row",
-              alignItems: "center",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.2,
-              shadowRadius: 6,
-              elevation: 6,
-            }}
-          >
-            <Text
-              style={{
-                flex: 1,
-                color: "#b91c1c",
-                fontFamily: "Cairo-Regular",
-                textAlign: "right",
-              }}
-            >
-              {error}
-            </Text>
-            <Pressable
-              onPress={() => setError(null)}
-              style={{ padding: 8, marginLeft: 8 }}
-            >
+          <View style={styles.errorToast}>
+            <Text style={styles.errorText}>{error}</Text>
+            <Pressable onPress={() => setError(null)} style={styles.errorClose}>
               <Ionicons name="close" size={20} color="#b91c1c" />
             </Pressable>
           </View>
@@ -1750,3 +1434,465 @@ export default function CreateAuctionScreen() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: "#f3f4f6",
+  },
+  hero: {
+    paddingHorizontal: 20,
+    paddingTop: 56,
+    paddingBottom: 32,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  heroRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  heroBackButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 12,
+  },
+  heroTextWrapper: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  heroTitle: {
+    fontSize: 26,
+    color: "#fff",
+    fontFamily: "Cairo-Bold",
+  },
+  heroSubtitle: {
+    fontSize: 14,
+    color: "#e7fce1",
+    marginTop: 4,
+    fontFamily: "Cairo-Regular",
+  },
+  body: {
+    flex: 1,
+    marginTop: -32,
+    paddingHorizontal: 16,
+    paddingTop: 32,
+  },
+  stepperContainer: {
+    marginBottom: 20,
+    borderRadius: 24,
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    backgroundColor: "#fff",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  stepperTrack: {
+    position: "absolute",
+    top: 44,
+    left: 32,
+    right: 32,
+    height: 2,
+    backgroundColor: "#e5e7eb",
+  },
+  stepperTrackActive: {
+    position: "absolute",
+    top: 44,
+    left: 32,
+    height: 2,
+    backgroundColor: "#10b981",
+  },
+  stepperRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  stepItem: {
+    flex: 1,
+    alignItems: "center",
+    paddingHorizontal: 6,
+  },
+  stepCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#e5e7eb",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepCircleActive: {
+    backgroundColor: "#16a34a",
+    shadowColor: "#16a34a",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+  },
+  stepCircleCompleted: {
+    backgroundColor: "#059669",
+  },
+  stepCircleText: {
+    fontFamily: "Cairo-SemiBold",
+    color: "#6b7280",
+    fontSize: 14,
+  },
+  stepCircleTextActive: {
+    color: "#fff",
+  },
+  stepLabel: {
+    marginTop: 10,
+    fontFamily: "Cairo-SemiBold",
+    fontSize: 14,
+    color: "#4b5563",
+    textAlign: "center",
+  },
+  stepLabelActive: {
+    color: "#111827",
+  },
+  stepDescription: {
+    fontFamily: "Cairo-Regular",
+    fontSize: 12,
+    color: "#9ca3af",
+    textAlign: "center",
+    marginTop: 4,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 220,
+  },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 28,
+    padding: 20,
+    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  cardHeaderCompact: {
+    marginBottom: 16,
+  },
+  cardIconWrapper: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#ecfdf5",
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 12,
+  },
+  cardIconWrapperBlue: {
+    backgroundColor: "#dbeafe",
+  },
+  cardIconWrapperAmber: {
+    backgroundColor: "#fef3c7",
+  },
+  cardHeaderText: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontFamily: "Cairo-Bold",
+    color: "#0f172a",
+  },
+  cardSubtitle: {
+    fontSize: 13,
+    fontFamily: "Cairo-Regular",
+    color: "#6b7280",
+    marginTop: 4,
+    textAlign: "right",
+  },
+  inlineLoader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  loaderText: {
+    marginRight: 8,
+    fontFamily: "Cairo-Regular",
+    color: "#374151",
+  },
+  dashedButton: {
+    borderWidth: 2,
+    borderStyle: "dashed",
+    borderColor: "#d1d5db",
+    borderRadius: 16,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    marginTop: 12,
+  },
+  dashedButtonText: {
+    fontFamily: "Cairo-SemiBold",
+    color: "#4b5563",
+    fontSize: 15,
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    backgroundColor: "#f9fafb",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#f3f4f6",
+  },
+  emptyTitle: {
+    marginTop: 12,
+    fontFamily: "Cairo-Bold",
+    fontSize: 18,
+    color: "#111827",
+    textAlign: "center",
+  },
+  emptySubtitle: {
+    marginTop: 4,
+    fontFamily: "Cairo-Regular",
+    fontSize: 14,
+    color: "#6b7280",
+    textAlign: "center",
+  },
+  primaryLinkButton: {
+    marginTop: 16,
+    backgroundColor: "#16a34a",
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    borderRadius: 14,
+  },
+  primaryLinkText: {
+    color: "#fff",
+    fontFamily: "Cairo-Bold",
+    fontSize: 16,
+    textAlign: "center",
+  },
+  textButton: {
+    marginTop: 10,
+  },
+  textButtonLabel: {
+    color: "#2563eb",
+    fontFamily: "Cairo-SemiBold",
+    fontSize: 14,
+    textAlign: "center",
+  },
+  summaryPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#f0fdf4",
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginBottom: 16,
+  },
+  summaryLabel: {
+    fontFamily: "Cairo-Regular",
+    fontSize: 13,
+    color: "#6b7280",
+  },
+  summaryValue: {
+    fontFamily: "Cairo-Bold",
+    fontSize: 16,
+    color: "#065f46",
+  },
+  summaryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  summaryItem: {
+    width: "48%",
+    backgroundColor: "#f9fafb",
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
+  },
+  summaryValueDark: {
+    marginTop: 6,
+    fontFamily: "Cairo-Bold",
+    color: "#0f172a",
+    fontSize: 15,
+  },
+  stepContent: {
+    paddingBottom: 8,
+  },
+  fieldBlock: {
+    marginBottom: 16,
+  },
+  inputLabel: {
+    fontFamily: "Cairo-SemiBold",
+    fontSize: 14,
+    color: "#374151",
+    marginBottom: 6,
+    textAlign: "right",
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 16,
+    backgroundColor: "#f9fafb",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    fontFamily: "Cairo-Regular",
+    color: "#111827",
+    textAlign: "right",
+  },
+  textArea: {
+    minHeight: 110,
+    textAlignVertical: "top",
+  },
+  priceRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  flexInput: {
+    flex: 1,
+  },
+  flexInputSpacer: {
+    marginLeft: 12,
+  },
+  helperText: {
+    marginTop: 6,
+    fontSize: 12,
+    fontFamily: "Cairo-Regular",
+    color: "#6b7280",
+    textAlign: "right",
+  },
+  uploaderContainer: {
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    borderRadius: 18,
+    padding: 12,
+    backgroundColor: "#fff",
+  },
+  dateButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 16,
+    backgroundColor: "#f9fafb",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  dateButtonAction: {
+    fontFamily: "Cairo-SemiBold",
+    color: "#047857",
+  },
+  dateButtonText: {
+    fontFamily: "Cairo-Regular",
+    color: "#111827",
+  },
+  dateButtonError: {
+    borderColor: "#dc2626",
+    backgroundColor: "#fef2f2",
+  },
+  inputError: {
+    borderColor: "#dc2626",
+    backgroundColor: "#fef2f2",
+  },
+  errorMessage: {
+    marginTop: 6,
+    fontSize: 12,
+    fontFamily: "Cairo-Regular",
+    color: "#dc2626",
+    textAlign: "right",
+  },
+  navBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "#e5e7eb",
+  },
+  secondaryButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryButtonText: {
+    fontFamily: "Cairo-SemiBold",
+    color: "#374151",
+    fontSize: 16,
+  },
+  primaryButtonWrapper: {
+    flex: 2,
+  },
+  primaryButtonWithMargin: {
+    marginLeft: 12,
+  },
+  primaryButton: {
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryButtonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  primaryButtonText: {
+    fontFamily: "Cairo-Bold",
+    color: "#fff",
+    fontSize: 16,
+  },
+  primaryButtonTextSpacing: {
+    marginLeft: 8,
+  },
+  primaryButtonDisabled: {
+    opacity: 0.6,
+  },
+  errorToast: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    bottom: 100,
+    backgroundColor: "#fef2f2",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  errorText: {
+    flex: 1,
+    fontFamily: "Cairo-Regular",
+    color: "#b91c1c",
+    textAlign: "right",
+  },
+  errorClose: {
+    padding: 8,
+  },
+});
