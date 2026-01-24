@@ -51,4 +51,7 @@ export default [
 
   // Reports Route
   route("reports", "routes/reports.tsx"),
+
+  // Favorites Route
+  route("favorites", "routes/favorites.tsx"),
 ] satisfies RouteConfig;
