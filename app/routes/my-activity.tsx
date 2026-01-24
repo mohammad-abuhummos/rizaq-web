@@ -1,9 +1,8 @@
 import type { Route } from "./+types/my-activity";
 import { useState, useEffect } from "react";
 import { PageLayout } from "../components/PageLayout";
-import { getBidsByUser } from "~/lib/services/auction";
-import { getOffersByUser, listTendersCreatedByUser } from "~/lib/services/tender";
-import { listAuctionsCreatedByUser } from "~/lib/services/auction";
+import { getBidsByUser, listAuctionsCreatedByUser, listJoinedAuctionsByUser } from "~/lib/services/auction";
+import { getOffersByUser, listTendersCreatedByUser, listJoinedTendersByUser } from "~/lib/services/tender";
 import { getAuthUser } from "~/lib/storage/auth-storage";
 import { BidCard } from "~/components/my-activity/BidCard";
 import { OfferCard } from "~/components/my-activity/OfferCard";
@@ -20,12 +19,12 @@ export function meta({ }: Route.MetaArgs) {
     { title: "نشاطاتي - Rizaq" },
     {
       name: "description",
-      content: "عرض جميع مزاداتك، مناقصاتك، مزايداتك، وعروضك",
+      content: "عرض مزاداتك، مناقصاتك، مزايداتك، عروضك، والمزادات والمناقصات التي انضممت إليها",
     },
   ];
 }
 
-type TabType = 'bids' | 'offers' | 'my-auctions' | 'my-tenders';
+type TabType = 'bids' | 'offers' | 'my-auctions' | 'my-tenders' | 'joined-auctions' | 'joined-tenders';
 
 export default function MyActivity() {
   const [activeTab, setActiveTab] = useState<TabType>('bids');
@@ -37,6 +36,8 @@ export default function MyActivity() {
   const [offers, setOffers] = useState<OfferWithTenderDetailsDto[]>([]);
   const [myAuctions, setMyAuctions] = useState<OpenAuction[]>([]);
   const [myTenders, setMyTenders] = useState<Tender[]>([]);
+  const [joinedAuctions, setJoinedAuctions] = useState<OpenAuction[]>([]);
+  const [joinedTenders, setJoinedTenders] = useState<Tender[]>([]);
 
   // Error states
   const [error, setError] = useState<string | null>(null);
@@ -68,24 +69,39 @@ export default function MyActivity() {
       setError(null);
 
       try {
-        // Load all data in parallel
-        const [bidsRes, offersRes, auctionsRes, tendersRes] = await Promise.all([
+        // Load all data in parallel (including joined auctions/tenders)
+        const [
+          bidsRes,
+          offersRes,
+          auctionsRes,
+          tendersRes,
+          joinedAuctionsRes,
+          joinedTendersRes,
+        ] = await Promise.all([
           getBidsByUser(userId).catch(() => ({ data: [] })),
           getOffersByUser(userId).catch(() => ({ data: [] })),
           listAuctionsCreatedByUser(userId).catch(() => ({ data: [] })),
           listTendersCreatedByUser(userId).catch(() => ({ data: [] })),
+          listJoinedAuctionsByUser(userId).catch(() => ({ data: [] })),
+          listJoinedTendersByUser(userId).catch(() => ({ data: [] })),
         ]);
 
-        // Handle response structure
-        const bidsData = (bidsRes as any)?.data ?? (Array.isArray(bidsRes) ? bidsRes : []);
-        const offersData = (offersRes as any)?.data ?? (Array.isArray(offersRes) ? offersRes : []);
-        const auctionsData = (auctionsRes as any)?.data ?? (Array.isArray(auctionsRes) ? auctionsRes : []);
-        const tendersData = (tendersRes as any)?.data ?? (Array.isArray(tendersRes) ? tendersRes : []);
+        // Handle { success, data } response structure
+        const unwrap = (r: any) => (r?.data !== undefined ? r.data : Array.isArray(r) ? r : []);
+
+        const bidsData = unwrap(bidsRes);
+        const offersData = unwrap(offersRes);
+        const auctionsData = unwrap(auctionsRes);
+        const tendersData = unwrap(tendersRes);
+        const joinedAuctionsData = unwrap(joinedAuctionsRes);
+        const joinedTendersData = unwrap(joinedTendersRes);
 
         setBids(Array.isArray(bidsData) ? bidsData : []);
         setOffers(Array.isArray(offersData) ? offersData : []);
         setMyAuctions(Array.isArray(auctionsData) ? auctionsData : []);
         setMyTenders(Array.isArray(tendersData) ? tendersData : []);
+        setJoinedAuctions(Array.isArray(joinedAuctionsData) ? joinedAuctionsData : []);
+        setJoinedTenders(Array.isArray(joinedTendersData) ? joinedTendersData : []);
       } catch (err: any) {
         console.error('Error loading activity data:', err);
         setError(err?.message || 'فشل تحميل البيانات');
@@ -100,6 +116,8 @@ export default function MyActivity() {
   const tabs: { id: TabType; label: string; count: number }[] = [
     { id: 'bids', label: 'مزايداتي', count: bids.length },
     { id: 'offers', label: 'عروضي', count: offers.length },
+    { id: 'joined-auctions', label: 'مزادات انضممت إليها', count: joinedAuctions.length },
+    { id: 'joined-tenders', label: 'مناقصات انضممت إليها', count: joinedTenders.length },
     { id: 'my-auctions', label: 'مزاداتي', count: myAuctions.length },
     { id: 'my-tenders', label: 'مناقصاتي', count: myTenders.length },
   ];
@@ -180,6 +198,62 @@ export default function MyActivity() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {offers.map((offer) => (
               <OfferCard key={offer.offerId} offer={offer} />
+            ))}
+          </div>
+        );
+
+      case 'joined-auctions':
+        if (joinedAuctions.length === 0) {
+          return (
+            <div className="text-center py-20">
+              <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-gray-100 mb-4">
+                <svg className="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">لا توجد مزادات انضممت إليها</h3>
+              <p className="text-gray-500 mb-6">لم تنضم إلى أي مزاد بعد. انضم لمزاد وستظهر هنا</p>
+              <Link
+                to="/auctions"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 transition-colors"
+              >
+                تصفح المزادات
+              </Link>
+            </div>
+          );
+        }
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {joinedAuctions.map((auction, index) => (
+              <AuctionCard key={auction.auctionId} auction={auction} index={index} />
+            ))}
+          </div>
+        );
+
+      case 'joined-tenders':
+        if (joinedTenders.length === 0) {
+          return (
+            <div className="text-center py-20">
+              <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-gray-100 mb-4">
+                <svg className="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">لا توجد مناقصات انضممت إليها</h3>
+              <p className="text-gray-500 mb-6">لم تنضم إلى أي مناقصة بعد. انضم لمناقصة وستظهر هنا</p>
+              <Link
+                to="/tenders"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 transition-colors"
+              >
+                تصفح المناقصات
+              </Link>
+            </div>
+          );
+        }
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {joinedTenders.map((tender, index) => (
+              <TenderCard key={tender.tenderId} tender={tender} index={index} />
             ))}
           </div>
         );
