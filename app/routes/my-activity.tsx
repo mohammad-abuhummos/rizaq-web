@@ -1,14 +1,14 @@
 import type { Route } from "./+types/my-activity";
 import { useState, useEffect } from "react";
 import { PageLayout } from "../components/PageLayout";
-import { getBidsByUser, listAuctionsCreatedByUser, listJoinedAuctionsByUser } from "~/lib/services/auction";
+import { getBidsByUser, listAuctionsCreatedByUser, listJoinedAuctionsByUser, listBidsByAuctionId } from "~/lib/services/auction";
 import { getOffersByUser, listTendersCreatedByUser, listJoinedTendersByUser } from "~/lib/services/tender";
 import { getAuthUser } from "~/lib/storage/auth-storage";
 import { BidCard } from "~/components/my-activity/BidCard";
 import { OfferCard } from "~/components/my-activity/OfferCard";
 import { AuctionCard } from "~/components/home/AuctionCard";
 import { TenderCard } from "~/components/home/TenderCard";
-import type { BidWithAuctionDetailsDto } from "~/lib/types/auction";
+import type { AuctionBid, BidWithAuctionDetailsDto } from "~/lib/types/auction";
 import type { OfferWithTenderDetailsDto } from "~/lib/types/tender";
 import type { OpenAuction } from "~/lib/types/auction";
 import type { Tender } from "~/lib/types/tender";
@@ -38,6 +38,8 @@ export default function MyActivity() {
   const [myTenders, setMyTenders] = useState<Tender[]>([]);
   const [joinedAuctions, setJoinedAuctions] = useState<OpenAuction[]>([]);
   const [joinedTenders, setJoinedTenders] = useState<Tender[]>([]);
+  /** User's bids per joined auction: auctionId -> AuctionBid[] */
+  const [joinedAuctionBids, setJoinedAuctionBids] = useState<Record<number, AuctionBid[]>>({});
 
   // Error states
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +104,25 @@ export default function MyActivity() {
         setMyTenders(Array.isArray(tendersData) ? tendersData : []);
         setJoinedAuctions(Array.isArray(joinedAuctionsData) ? joinedAuctionsData : []);
         setJoinedTenders(Array.isArray(joinedTendersData) ? joinedTendersData : []);
+
+        // Fetch bids for each joined auction, then filter to current user's bids
+        const joinedList = Array.isArray(joinedAuctionsData) ? joinedAuctionsData : [];
+        if (joinedList.length > 0) {
+          const unwrapBids = (r: any) => (r?.data !== undefined ? r.data : Array.isArray(r) ? r : []);
+          const bidResponses = await Promise.all(
+            joinedList.map((a) => listBidsByAuctionId(a.auctionId).catch(() => ({ data: [] })))
+          );
+          const bidMap: Record<number, AuctionBid[]> = {};
+          joinedList.forEach((a, i) => {
+            const raw = unwrapBids(bidResponses[i]);
+            const all = Array.isArray(raw) ? raw : [];
+            const mine = all.filter((b: AuctionBid) => Number(b.bidderUserId) === Number(userId));
+            bidMap[a.auctionId] = mine;
+          });
+          setJoinedAuctionBids(bidMap);
+        } else {
+          setJoinedAuctionBids({});
+        }
       } catch (err: any) {
         console.error('Error loading activity data:', err);
         setError(err?.message || 'فشل تحميل البيانات');
@@ -224,9 +245,44 @@ export default function MyActivity() {
         }
         return (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {joinedAuctions.map((auction, index) => (
-              <AuctionCard key={auction.auctionId} auction={auction} index={index} />
-            ))}
+            {joinedAuctions.map((auction, index) => {
+              const myBids = joinedAuctionBids[auction.auctionId] ?? [];
+              const sortedBids = [...myBids].sort(
+                (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+              );
+              return (
+                <div key={auction.auctionId} className="flex flex-col gap-3">
+                  <AuctionCard auction={auction} index={index} />
+                  <div className="bg-gray-50 rounded-xl border border-gray-200 p-4" dir="rtl">
+                    <h4 className="text-sm font-bold text-gray-700 mb-2">مزايداتك في هذا المزاد</h4>
+                    {sortedBids.length === 0 ? (
+                      <p className="text-gray-500 text-sm">لم تزايد بعد</p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {sortedBids.map((bid) => (
+                          <li
+                            key={bid.bidId}
+                            className="flex justify-between items-center text-sm"
+                          >
+                            <span className="font-bold text-emerald-600">
+                              {bid.bidAmount.toLocaleString()} ل.س
+                            </span>
+                            <span className="text-gray-500 text-xs">
+                              {new Date(bid.createdAt).toLocaleString('ar-EG', {
+                                day: 'numeric',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         );
 

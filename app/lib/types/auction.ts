@@ -101,6 +101,15 @@ export interface UpdateAuctionDto {
     auctionDescription?: string | null;
 }
 
+/** Bid item from GET /api/auctions/bids/{auctionId} */
+export interface AuctionBid {
+    bidId: number;
+    auctionId: number;
+    bidderUserId: number;
+    bidAmount: number;
+    createdAt: string;
+}
+
 export interface BidWithAuctionDetailsDto {
     bidId: number;
     auctionId: number;
