@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
+import { useParams, useNavigate, useSearchParams } from 'react-router';
 import { Header } from '~/components/Header';
+import { CreateTicketModal } from '~/components/ticketing/CreateTicketModal';
 import { getAuctionById, listBidsByAuctionId } from '~/lib/services/auction';
 import { getCropById } from '~/lib/services/crop';
 import { getAuthUser, getAuthToken } from '~/lib/storage/auth-storage';
@@ -37,6 +38,7 @@ export default function AuctionJoin() {
     // User ID from local storage
     const [userId, setUserId] = useState<number | null>(null);
     const lastBidRef = useRef<{ price: number; userId: number; auctionId: number; time: string } | null>(null);
+    const [ticketModalOpen, setTicketModalOpen] = useState(false);
 
     // Check Authentication
     useEffect(() => {
@@ -497,16 +499,28 @@ export default function AuctionJoin() {
             <Header />
             <div className="max-w-5xl mx-auto px-4 py-8">
                  {/* Connection Status */}
-                <div className={`mb-6 px-4 py-2 rounded-lg flex items-center justify-between gap-2 ${connected && joined ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>
+                <div className={`mb-6 px-4 py-2 rounded-lg flex items-center justify-between gap-2 flex-wrap ${connected && joined ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>
                     <div className="flex items-center gap-2">
                         <div className={`w-3 h-3 rounded-full ${connected && joined ? "bg-green-600" : "bg-yellow-600 animate-pulse"}`}></div>
                         <span className="text-sm font-bold">
                             {connected && joined ? "متصل بالخادم" : connected ? "جاري الانضمام..." : "جاري الاتصال..."}
                         </span>
                     </div>
-                    {connectionError && (
-                        <span className="text-xs text-red-600 font-semibold">{connectionError}</span>
-                    )}
+                    <div className="flex items-center gap-2">
+                        {connectionError && (
+                            <span className="text-xs text-red-600 font-semibold">{connectionError}</span>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setTicketModalOpen(true)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors text-sm font-bold"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            تذكرة دعم
+                        </button>
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -614,6 +628,20 @@ export default function AuctionJoin() {
                     </div>
                 </div>
             </div>
+
+            <CreateTicketModal
+                open={ticketModalOpen}
+                onClose={() => setTicketModalOpen(false)}
+                onSuccess={(tid) => {
+                    setTicketModalOpen(false);
+                    navigate(`/tickets/${tid}`);
+                }}
+                context={{
+                    relatedAuctionId: auction?.auctionId ?? (auctionId ? Number(auctionId) : undefined),
+                    defaultSubject: auction ? `مزاد #${auction.auctionId}: ${auction.auctionTitle}` : undefined,
+                    sourceLabel: 'مزاد',
+                }}
+            />
         </div>
     );
 }

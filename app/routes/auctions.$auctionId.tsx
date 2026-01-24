@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { Header } from '~/components/Header';
+import { CreateTicketModal } from '~/components/ticketing/CreateTicketModal';
 import { getAuctionById, listAuctionsCreatedByUser } from '~/lib/services/auction';
 import { getCropById } from '~/lib/services/crop';
 import { getAuthUser } from '~/lib/storage/auth-storage';
@@ -25,6 +26,7 @@ export default function AuctionDetail() {
   const [loading, setLoading] = useState(true);
   const [isOwner, setIsOwner] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
 
   useEffect(() => {
     const fetchAuctionDetails = async () => {
@@ -167,16 +169,28 @@ export default function AuctionDetail() {
 
                 {/* Content Card */}
                 <div className="bg-white rounded-2xl shadow-sm p-6 md:p-8">
-                    <div className="flex justify-between items-start mb-6">
+                    <div className="flex justify-between items-start mb-6 flex-wrap gap-3">
                         <div>
                             <h1 className="text-3xl font-bold text-gray-900 mb-2">{auction.auctionTitle}</h1>
                             <p className="text-gray-500 text-sm">رقم المزاد #{auction.auctionId}</p>
                         </div>
-                        {isOwner && (
-                            <Link to={`/auctions/${auction.auctionId}/edit`} className="px-4 py-2 bg-blue-50 text-blue-600 rounded-lg font-bold text-sm hover:bg-blue-100 transition-colors">
-                                تعديل المزاد
-                            </Link>
-                        )}
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setTicketModalOpen(true)}
+                                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors text-sm font-bold"
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+                                </svg>
+                                تذكرة دعم
+                            </button>
+                            {isOwner && (
+                                <Link to={`/auctions/${auction.auctionId}/edit`} className="px-4 py-2 bg-blue-50 text-blue-600 rounded-lg font-bold text-sm hover:bg-blue-100 transition-colors">
+                                    تعديل المزاد
+                                </Link>
+                            )}
+                        </div>
                     </div>
                     
                     {auction.auctionDescription && (
@@ -290,6 +304,20 @@ export default function AuctionDetail() {
             </div>
         </div>
       </div>
+
+      <CreateTicketModal
+        open={ticketModalOpen}
+        onClose={() => setTicketModalOpen(false)}
+        onSuccess={(tid) => {
+          setTicketModalOpen(false);
+          navigate(`/tickets/${tid}`);
+        }}
+        context={{
+          relatedAuctionId: auction.auctionId,
+          defaultSubject: `مزاد #${auction.auctionId}: ${auction.auctionTitle}`,
+          sourceLabel: 'مزاد',
+        }}
+      />
     </div>
   );
 }

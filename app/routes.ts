@@ -32,6 +32,13 @@ export default [
   route("messages", "routes/messages.tsx"),
   route("chat/:conversationId", "routes/chat.$conversationId.tsx"),
 
+  // Ticketing Routes
+  route("tickets", "routes/tickets._index.tsx"),
+  route("tickets/:ticketId", "routes/tickets.$ticketId.tsx"),
+
+  // Transport Route
+  route("transport", "routes/transport._index.tsx"),
+
   // Notifications Route
   route("notifications", "routes/notifications.tsx"),
 

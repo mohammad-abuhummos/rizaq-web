@@ -183,6 +183,16 @@ export function Header() {
                 <span className={`absolute bottom-0 right-0 h-0.5 bg-green-600 transition-all duration-300 ${isActive('/transport') ? 'w-full' : 'w-0 group-hover:w-full'
                   }`}></span>
               </Link>
+              <Link
+                to="/tickets"
+                className={`text-sm font-semibold transition-colors relative group ${isActive('/tickets') ? 'text-green-600' : 'text-gray-700 hover:text-green-600'
+                  }`}
+                style={{ fontFamily: 'Cairo, sans-serif' }}
+              >
+                تذاكر الدعم
+                <span className={`absolute bottom-0 right-0 h-0.5 bg-green-600 transition-all duration-300 ${isActive('/tickets') ? 'w-full' : 'w-0 group-hover:w-full'
+                  }`}></span>
+              </Link>
             </nav>
 
             {/* Auth Buttons / User Menu */}

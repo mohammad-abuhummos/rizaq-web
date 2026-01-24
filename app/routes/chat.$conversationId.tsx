@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import * as signalR from '@microsoft/signalr';
 import { Header } from '~/components/Header';
+import { CreateTicketModal } from '~/components/ticketing/CreateTicketModal';
 import {
   type ChatConversation,
   type ChatMessage,
@@ -78,6 +79,7 @@ export default function ChatConversationPage() {
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [connectingSocket, setConnectingSocket] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [ticketModalOpen, setTicketModalOpen] = useState(false);
 
   const normalizeMessage = useCallback((msg: ChatMessage): ChatMessage => {
     const normalizedSentAt = normalizeTimestampString(msg.sentAt) ?? new Date().toISOString();
@@ -442,14 +444,41 @@ export default function ChatConversationPage() {
               )}
             </div>
           </div>
-          {connectingSocket && (
-            <div className="flex items-center gap-2 text-blue-600">
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-              <span className="text-sm font-medium">جاري الاتصال...</span>
-            </div>
-          )}
+          <div className="flex items-center gap-3">
+            {connectingSocket && (
+              <div className="flex items-center gap-2 text-blue-600">
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                <span className="text-sm font-medium">جاري الاتصال...</span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setTicketModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors text-sm font-semibold"
+              title="فتح تذكرة دعم"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+              تذكرة دعم
+            </button>
+          </div>
         </div>
       </div>
+
+      <CreateTicketModal
+        open={ticketModalOpen}
+        onClose={() => setTicketModalOpen(false)}
+        onSuccess={(ticketId) => {
+          setTicketModalOpen(false);
+          navigate(`/tickets/${ticketId}`);
+        }}
+        context={{
+          relatedConversationId: numericConversationId,
+          defaultSubject: conversation ? `محادثة #${conversation.contextId} (${conversation.contextType})` : undefined,
+          sourceLabel: 'محادثة',
+        }}
+      />
 
       {/* Error Message */}
       {error && !loading && (

@@ -11,6 +11,7 @@ export * from './services/offer';
 export * from './services/product';
 export * from './services/registration';
 export * from './services/tender';
+export * from './services/ticketing';
 export * from './services/transport';
 export * from './services/transport-prices';
 export * from './services/users';
