@@ -69,16 +69,16 @@ export default function TermsPage() {
         )}
 
         {!loading && !error && (
-          <article className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 md:p-8">
-            <div className="prose prose-lg max-w-none prose-headings:font-bold prose-headings:text-gray-900 prose-p:text-gray-700 prose-p:leading-relaxed">
+          <article className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 md:p-8 text-gray-900 dark:text-gray-900 dark:bg-white">
+            <div className="prose prose-lg max-w-none prose-headings:font-bold prose-headings:text-gray-900 prose-headings:dark:text-gray-900 prose-p:text-gray-800 prose-p:dark:text-gray-800 prose-p:leading-relaxed">
               {blocks.map((block, i) => {
                 if (block.type === 'h2') {
-                  return <h2 key={i} className="text-xl mt-8 mb-3 text-green-800 first:mt-0">{block.text}</h2>;
+                  return <h2 key={i} className="text-xl mt-8 mb-3 text-green-800 dark:text-green-800 first:mt-0">{block.text}</h2>;
                 }
                 if (block.type === 'h3') {
-                  return <h3 key={i} className="text-lg mt-6 mb-2 text-gray-800">{block.text}</h3>;
+                  return <h3 key={i} className="text-lg mt-6 mb-2 text-gray-800 dark:text-gray-800">{block.text}</h3>;
                 }
-                return <p key={i} className="mb-4">{block.text}</p>;
+                return <p key={i} className="mb-4 text-gray-800 dark:text-gray-800">{block.text}</p>;
               })}
             </div>
           </article>
