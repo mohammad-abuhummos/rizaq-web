@@ -302,7 +302,7 @@ export function RightSidebarMenu({ className = '' }: RightSidebarMenuProps) {
 
       {/* Footer */}
       <div className="bg-gray-50 px-4 py-3 border-t border-gray-100">
-        <div className="flex items-center justify-between text-xs text-gray-600">
+        <div className="flex flex-col gap-2 text-xs text-gray-600">
           <span className="flex items-center gap-1">
             <svg
               className="w-4 h-4 text-green-600"
@@ -317,6 +317,10 @@ export function RightSidebarMenu({ className = '' }: RightSidebarMenuProps) {
             </svg>
             منصة موثوقة
           </span>
+          <div className="flex gap-3">
+            <Link to="/privacy-policy" className="text-gray-500 hover:text-green-600">الخصوصية</Link>
+            <Link to="/terms" className="text-gray-500 hover:text-green-600">الاستخدام</Link>
+          </div>
         </div>
       </div>
     </div>

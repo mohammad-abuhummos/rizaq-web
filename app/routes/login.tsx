@@ -263,6 +263,10 @@ export default function Login() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                 </svg>
               </Link>
+              <div className="mt-4 flex justify-center gap-4 text-xs text-gray-500">
+                <Link to="/privacy-policy" className="hover:text-green-600">سياسة الخصوصية</Link>
+                <Link to="/terms" className="hover:text-green-600">سياسة الاستخدام</Link>
+              </div>
             </div>
           </div>
         </div>

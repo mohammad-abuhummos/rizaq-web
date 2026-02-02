@@ -61,4 +61,8 @@ export default [
 
   // Favorites Route
   route("favorites", "routes/favorites.tsx"),
+
+  // Legal Pages
+  route("privacy-policy", "routes/privacy-policy.tsx"),
+  route("terms", "routes/terms.tsx"),
 ] satisfies RouteConfig;
